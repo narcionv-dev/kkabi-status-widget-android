@@ -18,4 +18,22 @@
     <string name="invalid_url">Worker 주소 형식이 올바르지 않습니다 (예: https://xxx.workers.dev)</string>
     <string name="not_configured">Worker 주소와 읽기 토큰을 먼저 저장하세요</string>
     <string name="loading">불러오는 중…</string>
+
+    <!-- 4×2 다크 카드 홈 화면 위젯 -->
+    <string name="widget_title">S21 상태</string>
+    <string name="widget_description">S21 상태 지표와 시간대별 뉴스·일정 요약 (4×2 다크 카드)</string>
+    <string name="widget_refresh_symbol">↻</string>
+    <string name="widget_refresh_cd">수동 새로고침</string>
+    <string name="widget_label_battery">배터리</string>
+    <string name="widget_label_memory">메모리</string>
+    <string name="widget_label_disk">디스크</string>
+    <string name="widget_label_queue">큐 열/진/실</string>
+    <string name="widget_label_ai">AI 키</string>
+    <string name="widget_value_placeholder">—</string>
+    <string name="widget_not_configured">앱에서 URL·토큰을 입력해 주세요</string>
+    <string name="widget_no_ticker">오늘 뉴스·일정 없음</string>
+    <string name="widget_tap_to_refresh">↻ 를 눌러 상태를 불러오세요</string>
+    <string name="widget_loading">불러오는 중…</string>
+    <string name="widget_refreshing">갱신 중…</string>
+    <string name="widget_last_updated">갱신 %1$s</string>
 </resources>
