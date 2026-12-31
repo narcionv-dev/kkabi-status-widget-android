@@ -5,11 +5,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!--
-        골격 단계(까비): 설정 화면(MainActivity)만 있다.
-        홈 화면 위젯(StatusWidgetProvider·widget_status.xml)과 런처 아이콘 디자인은 까바님 측 몫.
+        설정 화면(MainActivity) + 4×2 다크 카드 홈 화면 위젯(StatusWidgetProvider).
+        추가 권한 없이 INTERNET 하나만 쓴다.
     -->
     <application
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
@@ -24,5 +25,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".StatusWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/status_widget_info" />
+        </receiver>
     </application>
 </manifest>

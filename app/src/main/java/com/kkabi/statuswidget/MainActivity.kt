@@ -56,6 +56,7 @@ class MainActivity : Activity() {
             return
         }
         urlInput.setText(normalized)
+        StatusWidgetProvider.updateAllWidgets(this)
         refresh()
     }
 
@@ -71,6 +72,8 @@ class MainActivity : Activity() {
         setBusy(true)
         statusLine.text = getString(R.string.loading)
         repository.refreshAsync { outcome ->
+            // 앱에서 새로고침한 결과를 홈 화면 위젯에도 바로 반영한다.
+            StatusWidgetProvider.updateAllWidgets(applicationContext)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 setBusy(false)
