@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">S21 상태 위젯</string>
+    <string name="screen_title">S21 상태 위젯</string>
+    <string name="screen_subtitle">Worker의 GET /metrics를 읽어 홈 화면 위젯에 띄웁니다. 지금은 설정·미리보기 골격입니다.</string>
+
+    <string name="label_worker_url">Worker 주소</string>
+    <string name="hint_worker_url">https://kkabi-remote-web-relay.xxx.workers.dev</string>
+    <string name="label_read_token">읽기 토큰 (METRICS_READ_TOKEN)</string>
+    <string name="hint_read_token">Bearer 토큰 값 — 비밀번호처럼 가려집니다</string>
+
+    <string name="btn_save_refresh">저장 및 새로고침</string>
+    <string name="btn_refresh">지금 새로고침</string>
+
+    <string name="status_placeholder">S21 —</string>
+    <string name="status_line_placeholder">마지막 성공 갱신: —</string>
+    <string name="empty_detail">아직 받은 지표가 없습니다.\nWorker 주소와 읽기 토큰을 넣고 [저장 및 새로고침]을 눌러 주세요.</string>
+    <string name="invalid_url">Worker 주소 형식이 올바르지 않습니다 (예: https://xxx.workers.dev)</string>
+    <string name="not_configured">Worker 주소와 읽기 토큰을 먼저 저장하세요</string>
+    <string name="loading">불러오는 중…</string>
+</resources>

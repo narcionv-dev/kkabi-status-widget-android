@@ -1,0 +1,182 @@
+package com.kkabi.statuswidget
+
+import android.app.Activity
+import android.os.Bundle
+import android.widget.Button
+import android.widget.EditText
+import android.widget.TextView
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.floor
+
+/**
+ * 최소 설정·미리보기 화면(골격).
+ * - Worker 주소·읽기 토큰 입력/저장 → GET /metrics 새로고침
+ * - 현재 상태(ONLINE/STALE/OFFLINE)·마지막 갱신·오류·수치 미리보기
+ * 다크 테마 XML View, 순수 android.app.Activity (AndroidX·Compose 없음).
+ */
+class MainActivity : Activity() {
+
+    private lateinit var repository: MetricsRepository
+    private lateinit var urlInput: EditText
+    private lateinit var tokenInput: EditText
+    private lateinit var statusBadge: TextView
+    private lateinit var statusLine: TextView
+    private lateinit var detailView: TextView
+    private lateinit var saveButton: Button
+    private lateinit var refreshButton: Button
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        repository = MetricsRepository(this)
+        urlInput = findViewById(R.id.worker_url)
+        tokenInput = findViewById(R.id.read_token)
+        statusBadge = findViewById(R.id.status_badge)
+        statusLine = findViewById(R.id.status_line)
+        detailView = findViewById(R.id.detail_view)
+        saveButton = findViewById(R.id.button_save)
+        refreshButton = findViewById(R.id.button_refresh)
+
+        urlInput.setText(repository.baseUrl)
+        tokenInput.setText(repository.readToken)
+
+        saveButton.setOnClickListener { onSaveClicked() }
+        refreshButton.setOnClickListener { onRefreshClicked() }
+
+        render(repository.loadCachedPayload())
+    }
+
+    private fun onSaveClicked() {
+        val normalized = repository.saveConfig(urlInput.text.toString(), tokenInput.text.toString())
+        if (normalized == null) {
+            statusLine.text = getString(R.string.invalid_url)
+            return
+        }
+        urlInput.setText(normalized)
+        refresh()
+    }
+
+    private fun onRefreshClicked() {
+        if (!repository.isConfigured()) {
+            statusLine.text = getString(R.string.not_configured)
+            return
+        }
+        refresh()
+    }
+
+    private fun refresh() {
+        setBusy(true)
+        statusLine.text = getString(R.string.loading)
+        repository.refreshAsync { outcome ->
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                setBusy(false)
+                if (outcome.ok && outcome.payload != null) {
+                    render(outcome.payload)
+                } else {
+                    render(repository.loadCachedPayload(), errorOverride = outcome.message)
+                }
+            }
+        }
+    }
+
+    private fun setBusy(busy: Boolean) {
+        saveButton.isEnabled = !busy
+        refreshButton.isEnabled = !busy
+    }
+
+    private fun render(payload: MetricsPayload?, errorOverride: String? = null) {
+        val now = System.currentTimeMillis()
+        val lastError = errorOverride ?: repository.lastError
+        if (payload == null) {
+            statusBadge.text = "S21 —"
+            detailView.text = getString(R.string.empty_detail)
+            statusLine.text = lastError ?: "마지막 성공 갱신: —"
+            return
+        }
+        val status = statusFor(payload, now)
+        statusBadge.text = "S21 ${status.label}"
+        statusLine.text = buildString {
+            append("마지막 갱신: ").append(formatTime(repository.lastFetchedAt))
+            append("  ·  지표 시각: ").append(payload.updatedAt.ifBlank { "—" })
+            if (!lastError.isNullOrBlank()) append("\n최근 오류: ").append(lastError)
+        }
+        detailView.text = buildDetail(payload, now)
+    }
+
+    private fun buildDetail(payload: MetricsPayload, now: Long): String {
+        val sb = StringBuilder()
+
+        val device = payload.device
+        sb.append("배터리   ").append(device.batteryPct?.let { formatNumber(it) + "%" } ?: "—")
+        if (device.charging == true) sb.append("  ⚡충전 중")
+        device.tempC?.let { sb.append("  ").append(formatNumber(it)).append("℃") }
+        sb.append('\n')
+
+        sb.append("RAM      ").append(payload.worker.rssMb?.let { formatNumber(it) + " MB" } ?: "—").append('\n')
+        sb.append("디스크   ").append(payload.worker.diskFreeMb?.let { formatMegabytes(it) } ?: "—").append('\n')
+        sb.append("로그     ").append(payload.worker.logBytes?.let { formatBytes(it) } ?: "—").append('\n')
+        sb.append("간격     ").append(payload.worker.intervalSeconds?.let { "${it}초" } ?: "—").append('\n')
+
+        val q = payload.queue
+        sb.append("큐       대기 ").append(q.open).append(" · 진행 ").append(q.running)
+            .append(" · 완료 ").append(q.done).append(" · 실패 ").append(q.failed).append('\n')
+
+        sb.append("AI       ").append(payload.ai.provider ?: "—")
+            .append(" · ").append(if (payload.ai.configured) "키 ON" else "키 OFF")
+            .append(" · groq ").append(onOff(payload.ai.groq))
+            .append(" · openrouter ").append(onOff(payload.ai.openrouter)).append('\n')
+
+        sb.append("플래그   ").append(if (payload.flags.isEmpty()) "—" else "${payload.flags.size}개").append('\n')
+
+        val slot = currentSlot(now)
+        val lines = tickerLines(payload.tickerFor(slot))
+        sb.append('\n').append("지금 시간대 · ").append(slot.label).append(" (").append(slot.key).append(")\n")
+        sb.append(if (lines.isEmpty()) "  (문구 없음)" else lines.joinToString("\n") { "  $it" })
+
+        sb.append("\n\n다른 시간대\n")
+        for (other in TimeSlot.entries) {
+            if (other == slot) continue
+            val first = tickerLines(payload.tickerFor(other), maxLines = 1).firstOrNull() ?: "(없음)"
+            sb.append("  ").append(other.label).append(" · ").append(first).append('\n')
+        }
+
+        if (payload.flags.isNotEmpty()) {
+            sb.append("\n플래그 값\n")
+            for ((key, value) in payload.flags) {
+                val text = when (value) {
+                    is FlagValue.Bool -> value.value.toString()
+                    is FlagValue.Num -> value.value.toString()
+                }
+                sb.append("  ").append(key).append(" = ").append(text).append('\n')
+            }
+        }
+        return sb.toString().trimEnd()
+    }
+
+    private fun onOff(value: Boolean): String = if (value) "ON" else "OFF"
+
+    private fun formatNumber(value: Double): String =
+        if (value.isFinite() && value == floor(value)) value.toLong().toString()
+        else String.format(Locale.US, "%.1f", value)
+
+    private fun formatMegabytes(mb: Double): String =
+        if (mb >= 1024.0) String.format(Locale.US, "%.1f GB", mb / 1024.0) else formatNumber(mb) + " MB"
+
+    private fun formatBytes(bytes: Long): String = when {
+        bytes >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+        bytes >= 1024L -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+        else -> "$bytes B"
+    }
+
+    private fun formatTime(epochMs: Long): String =
+        if (epochMs <= 0L) "—" else TIME_FORMAT.format(Instant.ofEpochMilli(epochMs))
+
+    companion object {
+        private val TIME_FORMAT: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("MM-dd HH:mm:ss").withZone(KST)
+    }
+}

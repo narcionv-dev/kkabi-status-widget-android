@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 최소 권한: Worker GET /metrics HTTPS 호출에 INTERNET 하나만. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!--
+        골격 단계(까비): 설정 화면(MainActivity)만 있다.
+        홈 화면 위젯(StatusWidgetProvider·widget_status.xml)과 런처 아이콘 디자인은 까바님 측 몫.
+    -->
+    <application
+        android:allowBackup="false"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme"
+        android:usesCleartextTraffic="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
