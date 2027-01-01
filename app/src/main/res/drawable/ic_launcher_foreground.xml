@@ -5,42 +5,42 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 다크 상태 카드 -->
+    <!-- 트루 블랙 상태 카드 -->
     <path
-        android:fillColor="#131C2B"
+        android:fillColor="#101012"
         android:pathData="M31,30 Q24,30 24,37 V71 Q24,78 31,78 H77 Q84,78 84,71 V37 Q84,30 77,30 Z"
-        android:strokeColor="#2C4260"
+        android:strokeColor="#232327"
         android:strokeWidth="1.6" />
 
-    <!-- 상태 점 (green) -->
+    <!-- 상태 점 (emerald) -->
     <path
-        android:fillColor="#22C55E"
+        android:fillColor="#10B981"
         android:pathData="M30.3,39.5 a2.8,2.8 0 1,0 5.6,0 a2.8,2.8 0 1,0 -5.6,0 Z" />
 
     <!-- 제목 라인 + 슬롯 배지 -->
     <path
-        android:fillColor="#D6E2F2"
+        android:fillColor="#FAFAFA"
         android:pathData="M41,37.2 H57 Q58.2,37.2 58.2,38.4 V39.6 Q58.2,40.8 57,40.8 H41 Q39.8,40.8 39.8,39.6 V38.4 Q39.8,37.2 41,37.2 Z" />
     <path
-        android:fillColor="#2A3D58"
+        android:fillColor="#1E1E22"
         android:pathData="M62.5,36.8 H73.5 Q75.2,36.8 75.2,38.5 V40.1 Q75.2,41.8 73.5,41.8 H62.5 Q60.8,41.8 60.8,40.1 V38.5 Q60.8,36.8 62.5,36.8 Z" />
 
     <!-- 지표 바 3개 -->
     <path
-        android:fillColor="#4F8EF7"
+        android:fillColor="#10B981"
         android:pathData="M32.2,49 H45.8 Q47,49 47,50.2 V51.4 Q47,52.6 45.8,52.6 H32.2 Q31,52.6 31,51.4 V50.2 Q31,49 32.2,49 Z" />
     <path
-        android:fillColor="#3A567C"
+        android:fillColor="#3F3F46"
         android:pathData="M51.2,49 H60.8 Q62,49 62,50.2 V51.4 Q62,52.6 60.8,52.6 H51.2 Q50,52.6 50,51.4 V50.2 Q50,49 51.2,49 Z" />
     <path
-        android:fillColor="#3A567C"
+        android:fillColor="#3F3F46"
         android:pathData="M65.2,49 H75.8 Q77,49 77,50.2 V51.4 Q77,52.6 75.8,52.6 H65.2 Q64,52.6 64,51.4 V50.2 Q64,49 65.2,49 Z" />
 
     <!-- 하단 ticker 라인 + 작은 갱신 점 -->
     <path
-        android:fillColor="#7C93B2"
+        android:fillColor="#8A8A93"
         android:pathData="M32.2,60.8 H66.8 Q68,60.8 68,62 V63 Q68,64.2 66.8,64.2 H32.2 Q31,64.2 31,63 V62 Q31,60.8 32.2,60.8 Z" />
     <path
-        android:fillColor="#22C55E"
+        android:fillColor="#10B981"
         android:pathData="M72.2,60.6 H75.8 Q77,60.6 77,61.8 V63.4 Q77,64.6 75.8,64.6 H72.2 Q71,64.6 71,63.4 V61.8 Q71,60.6 72.2,60.6 Z" />
 </vector>
