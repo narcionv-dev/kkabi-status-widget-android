@@ -15,9 +15,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 4×2 다크 벤토 그리드 홈 화면 위젯 (4×3 세로 확장 가능).
  *
  * - 캐시된 `GET /metrics` 결과(SharedPreferences)를 [RemoteViews] 로 즉시 그린다.
- * - 상단 헤더: 상태 점(ONLINE/STALE/OFFLINE) · `S21 상태` · KST 슬롯 배지 · 갱신 시각 `HH:mm` · 새로고침(터치 44dp).
+ * - 상단 헤더: 상태 점(ONLINE/STALE/OFFLINE) · `S21 상태` · KST 슬롯 배지 · 갱신 시각 `HH:mm` · 새로고침(터치 40dp).
  * - 중단 벤토 칩: 메모리(RSS) · 디스크 여유 · 큐 · AI 키, 배터리는 값이 있을 때만 표시.
- * - 하단 티커 카드: 휴무일정 1줄(최상단 강조) + 실시간 뉴스 최대 5줄.
+ * - 하단 2단 카드: 왼쪽 실시간 뉴스 최대 5줄 · 오른쪽 `휴무 · 일정`(최대 6줄, 없으면 흐린 자리표시 문구로 항상 표시).
  * - 오류가 나도 캐시된 뉴스·일정은 절대 덮지 않고, 오류는 하단 좌측 작은 경고 배지에만 띄운다.
  * - 수동 새로고침·주기 갱신은 `goAsync()` + 백그라운드 스레드로 네트워크를 처리해 ANR 없이 갱신한다.
  */
@@ -199,12 +199,16 @@ class StatusWidgetProvider : AppWidgetProvider() {
                 refreshing = refreshing,
             )
 
-            // 휴무일정은 있으면 최상단에 강조해 한 줄로.
-            if (ticker.hasSchedule) {
-                views.setViewVisibility(R.id.widget_schedule_row, View.VISIBLE)
-                views.setTextViewText(R.id.widget_schedule, ticker.schedule)
+            // 오른쪽 `휴무 · 일정` 카드는 항상 보인다 — 일정이 없으면 흐린 자리표시 문구를 보여 준다.
+            views.setViewVisibility(R.id.widget_schedule_row, View.VISIBLE)
+            val scheduleText = ticker.scheduleLines.takeIf { it.isNotEmpty() }?.joinToString("\n")
+                ?: ticker.schedule.takeIf { it.isNotEmpty() }
+            if (scheduleText != null) {
+                views.setTextViewText(R.id.widget_schedule, scheduleText)
+                views.setTextColor(R.id.widget_schedule, appContext.getColor(R.color.widget_text_primary))
             } else {
-                views.setViewVisibility(R.id.widget_schedule_row, View.GONE)
+                views.setTextViewText(R.id.widget_schedule, appContext.getString(R.string.widget_schedule_empty))
+                views.setTextColor(R.id.widget_schedule, appContext.getColor(R.color.widget_text_muted))
             }
 
             // 실시간 뉴스는 줄마다 하나씩, 최대 5줄.
@@ -220,13 +224,18 @@ class StatusWidgetProvider : AppWidgetProvider() {
             }
 
             // 뉴스·일정이 없을 때만 이름 붙은 상태 문구를 보여 준다.
-            val placeholderText = when (ticker.placeholder) {
-                TickerPlaceholder.NONE -> null
-                TickerPlaceholder.NO_NEWS -> appContext.getString(R.string.widget_no_news)
-                TickerPlaceholder.NOT_CONFIGURED -> appContext.getString(R.string.widget_not_configured)
-                TickerPlaceholder.TAP_TO_REFRESH -> appContext.getString(R.string.widget_tap_to_refresh)
-                TickerPlaceholder.LOADING -> appContext.getString(R.string.widget_loading)
-                TickerPlaceholder.NO_DATA -> appContext.getString(R.string.widget_no_data)
+            // 일정만 있는 경우에도 왼쪽 뉴스 카드가 빈 채로 남지 않게 '아직 뉴스 없음'을 띄운다.
+            val placeholderText = when {
+                ticker.placeholder != TickerPlaceholder.NONE -> when (ticker.placeholder) {
+                    TickerPlaceholder.NO_NEWS -> appContext.getString(R.string.widget_no_news)
+                    TickerPlaceholder.NOT_CONFIGURED -> appContext.getString(R.string.widget_not_configured)
+                    TickerPlaceholder.TAP_TO_REFRESH -> appContext.getString(R.string.widget_tap_to_refresh)
+                    TickerPlaceholder.LOADING -> appContext.getString(R.string.widget_loading)
+                    TickerPlaceholder.NO_DATA -> appContext.getString(R.string.widget_no_data)
+                    TickerPlaceholder.NONE -> null
+                }
+                ticker.news.isEmpty() -> appContext.getString(R.string.widget_no_news)
+                else -> null
             }
             if (placeholderText != null) {
                 views.setViewVisibility(R.id.widget_ticker_empty, View.VISIBLE)
