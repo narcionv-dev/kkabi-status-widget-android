@@ -42,6 +42,7 @@ S21(Termux) 상태와 시간대별 뉴스·일정 문구를 보여 준다. 순�
 - `MetricsRepository.kt` — `HttpURLConnection`(timeout 8초, `Bearer`), `MODE_PRIVATE` SharedPreferences(`base_url`·`read_token`·`last_json`·`last_fetched_at`·`last_error`), 한글 오류 메시지
 - `MetricsFetcher.kt` — 요청 1회 실행 + `UnknownHostException`·`SocketTimeoutException` 이면 1.5초(`1500ms`) 뒤 **정확히 1회** 재시도. HTTP 응답 코드(401·403·404·5xx)는 재시도하지 않는다. 2회 모두 실패하면 `일시적 DNS 지연 — 잠시 후 다시 시도하세요` / `연결 시간 초과 — 잠시 후 다시 시도하세요`
 - `MainActivity.kt` — 다크 테마 설정·미리보기 화면(스크롤)
+- `UpdateConfirmActivity.kt` · `WidgetUpdateClient.kt` (v0.2.5) — 위젯 헤더 `↑` 버튼으로 `POST /widget/update-apply` 고정 명령 요청(확인창 후 1회, 선택 입력 `RELAY_TOKEN` 필요 · 60초 쿨다운)
 
 ## 빌드
 
