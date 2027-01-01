@@ -1,32 +1,35 @@
 <resources>
-    <!-- 설정 화면 · 위젯 공통 다크 토큰 (One UI 다크 벤토 그리드) -->
-    <color name="bg">#0F141A</color>
-    <color name="surface">#1A222C</color>
-    <color name="surface_border">#2A3542</color>
-    <color name="text_primary">#F2F6FA</color>
-    <color name="text_secondary">#C9D4E0</color>
-    <color name="text_hint">#95A5B5</color>
-    <color name="accent">#34D399</color>
+    <!-- 설정 화면 · 위젯 공통 트루 블랙 토큰 (OLED 뉴트럴 블랙, 푸른기 없음) -->
+    <color name="bg">#050505</color>
+    <color name="surface">#101012</color>
+    <color name="surface_border">#232327</color>
+    <color name="text_primary">#FAFAFA</color>
+    <color name="text_secondary">#D4D4D8</color>
+    <color name="text_hint">#8A8A93</color>
+    <color name="accent">#10B981</color>
 
-    <!-- 위젯 팔레트: 바탕 #0F141A / 칩 #1A222C, 단색 포인트 온라인 초록 · 경고 노랑 -->
-    <color name="widget_surface">#0F141A</color>
-    <color name="widget_chip">#1A222C</color>
-    <color name="widget_chip_border">#2A3542</color>
-    <color name="widget_border">#24303C</color>
-    <color name="widget_text_primary">#F2F6FA</color>
-    <color name="widget_text_secondary">#C9D4E0</color>
-    <color name="widget_text_muted">#9FAEBD</color>
-    <color name="widget_accent">#34D399</color>
-    <color name="widget_warn">#FBBF24</color>
-    <color name="widget_tag_text">#08120E</color>
-    <color name="widget_slot_bg">#1A222C</color>
-    <color name="widget_slot_border">#2E3A48</color>
-    <color name="widget_slot_text">#C9D4E0</color>
-    <color name="widget_refresh_bg">#1A222C</color>
-    <color name="widget_refresh_border">#2E3A48</color>
-    <color name="widget_dot_online">#34D399</color>
-    <color name="widget_dot_stale">#FBBF24</color>
-    <color name="widget_dot_offline">#FBBF24</color>
-    <color name="widget_ok">#34D399</color>
-    <color name="widget_err">#FBBF24</color>
+    <!-- 위젯 팔레트: 바탕 #050505 / 칩 #101012(1dp 헤어라인 #232327), 포인트는 차분한 에메랄드 · 경고 앰버 -->
+    <color name="widget_surface">#050505</color>
+    <color name="widget_chip">#101012</color>
+    <color name="widget_chip_border">#232327</color>
+    <color name="widget_border">#1F1F22</color>
+    <color name="widget_text_primary">#FAFAFA</color>
+    <color name="widget_text_secondary">#D4D4D8</color>
+    <color name="widget_text_muted">#8A8A93</color>
+    <color name="widget_accent">#10B981</color>
+    <color name="widget_warn">#F59E0B</color>
+    <!-- 태그: 솔리드 대신 차분한 에메랄드 틴트 배경 + 밝은 텍스트 -->
+    <color name="widget_tag_bg">#142921</color>
+    <color name="widget_tag_border">#1F4A3B</color>
+    <color name="widget_tag_text">#34D399</color>
+    <color name="widget_slot_bg">#141416</color>
+    <color name="widget_slot_border">#27272A</color>
+    <color name="widget_slot_text">#A1A1AA</color>
+    <color name="widget_refresh_bg">#141416</color>
+    <color name="widget_refresh_border">#27272A</color>
+    <color name="widget_dot_online">#10B981</color>
+    <color name="widget_dot_stale">#F59E0B</color>
+    <color name="widget_dot_offline">#F59E0B</color>
+    <color name="widget_ok">#10B981</color>
+    <color name="widget_err">#F59E0B</color>
 </resources>
