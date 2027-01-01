@@ -6,18 +6,20 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * 4×2 다크 카드 홈 화면 위젯(S26 Ultra 감성).
+ * 4×2 다크 벤토 그리드 홈 화면 위젯 (4×3 세로 확장 가능).
  *
  * - 캐시된 `GET /metrics` 결과(SharedPreferences)를 [RemoteViews] 로 즉시 그린다.
- * - 헤더: 상태 점(ONLINE/STALE/OFFLINE) · `S21 상태` · 현재 KST 슬롯 배지 · 수동 새로고침(↻).
- * - 지표 한 줄: 배터리 % · 메모리(RSS) · 디스크 여유 · 큐(열림/진행/실패) · AI 키 상태.
- * - 하단: 현재 시간대 ticker 요약 + 마지막 갱신 HH:mm.
+ * - 상단 헤더: 상태 점(ONLINE/STALE/OFFLINE) · `S21 상태` · KST 슬롯 배지 · 갱신 시각 `HH:mm` · 새로고침(터치 44dp).
+ * - 중단 벤토 칩: 메모리(RSS) · 디스크 여유 · 큐 · AI 키, 배터리는 값이 있을 때만 표시.
+ * - 하단 티커 카드: 휴무일정 1줄(최상단 강조) + 실시간 뉴스 최대 5줄.
+ * - 오류가 나도 캐시된 뉴스·일정은 절대 덮지 않고, 오류는 하단 좌측 작은 경고 배지에만 띄운다.
  * - 수동 새로고침·주기 갱신은 `goAsync()` + 백그라운드 스레드로 네트워크를 처리해 ANR 없이 갱신한다.
- * - 설정 전에는 안내 문구를, 오류 시에는 마지막 캐시와 오류를 보여 주며 크래시하지 않는다.
  */
 class StatusWidgetProvider : AppWidgetProvider() {
 
@@ -42,6 +44,16 @@ class StatusWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    /** 사용자가 위젯 크기를 바꾸면(예: 4×2 → 4×3) 바로 다시 그려 여백을 맞춘다. */
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        appWidgetManager.updateAppWidget(appWidgetId, buildWidgetViews(context))
+    }
+
     private fun handleManualRefresh(context: Context) {
         val appContext = context.applicationContext
         val repository = MetricsRepository(appContext)
@@ -51,6 +63,7 @@ class StatusWidgetProvider : AppWidgetProvider() {
             return
         }
         // 탭 즉시 "갱신 중…" 피드백을 보여 주고 백그라운드에서 가져온다.
+        // (캐시된 지표·뉴스·일정은 그대로 두고 헤더 시각만 갱신 중으로 바꾼다.)
         updateAllWidgets(appContext, refreshing = true)
         fetchAndUpdateAsync(appContext)
     }
@@ -103,6 +116,14 @@ class StatusWidgetProvider : AppWidgetProvider() {
 
         private val refreshInFlight = AtomicBoolean(false)
 
+        private val NEWS_VIEW_IDS = intArrayOf(
+            R.id.widget_news_1,
+            R.id.widget_news_2,
+            R.id.widget_news_3,
+            R.id.widget_news_4,
+            R.id.widget_news_5,
+        )
+
         /** 홈 화면의 모든 [StatusWidgetProvider] 위젯을 같은 내용으로 갱신한다. */
         fun updateAllWidgets(context: Context, refreshing: Boolean = false) {
             val appContext = context.applicationContext
@@ -128,25 +149,10 @@ class StatusWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_refresh_btn, refreshPendingIntent(appContext))
 
             val configured = repository.isConfigured()
-            if (!configured) {
-                views.setImageViewResource(R.id.widget_status_dot, R.drawable.widget_dot_offline)
-                setEmptyMetrics(views, appContext)
-                views.setTextViewText(
-                    R.id.widget_ticker,
-                    appContext.getString(R.string.widget_not_configured),
-                )
-                views.setTextColor(R.id.widget_ticker, appContext.getColor(R.color.widget_accent))
-                views.setTextViewText(R.id.widget_updated, WIDGET_EMPTY_VALUE)
-                views.setTextColor(
-                    R.id.widget_updated,
-                    appContext.getColor(R.color.widget_text_muted),
-                )
-                return views
-            }
+            val payload = if (configured) repository.loadCachedPayload() else null
+            val lastError = if (configured) repository.lastError?.takeIf { it.isNotBlank() } else null
 
-            val payload = repository.loadCachedPayload()
-            val lastError = repository.lastError?.takeIf { it.isNotBlank() }
-            val status = statusFor(payload, now)
+            val status = if (configured) statusFor(payload, now) else OnlineStatus.OFFLINE
             views.setImageViewResource(
                 R.id.widget_status_dot,
                 when (status) {
@@ -156,75 +162,114 @@ class StatusWidgetProvider : AppWidgetProvider() {
                 },
             )
 
-            views.setTextViewText(R.id.widget_battery_value, formatBatteryValue(payload?.device))
-            views.setTextViewText(R.id.widget_memory_value, formatMemoryValue(payload?.worker?.rssMb))
-            views.setTextViewText(R.id.widget_disk_value, formatDiskValue(payload?.worker?.diskFreeMb))
+            // ---- 벤토 지표 칩 -------------------------------------------------
+            val memory = formatMemoryParts(payload?.worker?.rssMb)
+            views.setTextViewText(R.id.widget_memory_value, memory?.value ?: WIDGET_EMPTY_VALUE)
+            views.setTextViewText(R.id.widget_memory_unit, memory?.unit ?: "")
+
+            val disk = formatDiskParts(payload?.worker?.diskFreeMb)
+            views.setTextViewText(R.id.widget_disk_value, disk?.value ?: WIDGET_EMPTY_VALUE)
+            views.setTextViewText(R.id.widget_disk_unit, disk?.unit ?: "")
+
             views.setTextViewText(R.id.widget_queue_value, formatQueueValue(payload?.queue))
             views.setTextViewText(R.id.widget_ai_value, formatAiKeyValue(payload?.ai))
+
             val aiColor = when {
                 payload == null -> R.color.widget_text_primary
-                payload.ai.configured -> R.color.widget_ok
-                else -> R.color.widget_err
+                payload.ai.configured -> R.color.widget_accent
+                else -> R.color.widget_warn
             }
             views.setTextColor(R.id.widget_ai_value, appContext.getColor(aiColor))
 
-            val tickerText: String
-            val tickerColor: Int
-            when {
-                lastError != null && payload != null -> {
-                    tickerText = "⚠ $lastError"
-                    tickerColor = R.color.widget_warn
-                }
-                payload != null -> {
-                    val summary = formatWidgetTicker(payload, slot, maxLines = 2)
-                    tickerText = summary.ifEmpty { appContext.getString(R.string.widget_no_ticker) }
-                    tickerColor = if (summary.isEmpty()) R.color.widget_text_muted else R.color.widget_text_secondary
-                }
-                refreshing -> {
-                    tickerText = appContext.getString(R.string.widget_loading)
-                    tickerColor = R.color.widget_accent
-                }
-                lastError != null -> {
-                    tickerText = "⚠ $lastError"
-                    tickerColor = R.color.widget_warn
-                }
-                else -> {
-                    tickerText = appContext.getString(R.string.widget_tap_to_refresh)
-                    tickerColor = R.color.widget_text_muted
+            // 배터리는 값이 null이면 큰 빈칸을 차지하지 않게 칩 자체를 숨긴다.
+            val device = payload?.device
+            if (device != null && hasBatteryValue(device)) {
+                views.setViewVisibility(R.id.widget_chip_battery, View.VISIBLE)
+                views.setTextViewText(R.id.widget_battery_value, formatBatteryValue(device))
+            } else {
+                views.setViewVisibility(R.id.widget_chip_battery, View.GONE)
+            }
+
+            // ---- 하단 뉴스 · 휴무일정 티커 카드 --------------------------------
+            val ticker = buildWidgetTickerModel(
+                payload = payload,
+                slot = slot,
+                configured = configured,
+                lastError = lastError,
+                refreshing = refreshing,
+            )
+
+            // 휴무일정은 있으면 최상단에 강조해 한 줄로.
+            if (ticker.hasSchedule) {
+                views.setViewVisibility(R.id.widget_schedule_row, View.VISIBLE)
+                views.setTextViewText(R.id.widget_schedule, ticker.schedule)
+            } else {
+                views.setViewVisibility(R.id.widget_schedule_row, View.GONE)
+            }
+
+            // 실시간 뉴스는 줄마다 하나씩, 최대 5줄.
+            for (index in NEWS_VIEW_IDS.indices) {
+                val line = ticker.news.getOrNull(index)
+                val viewId = NEWS_VIEW_IDS[index]
+                if (line != null) {
+                    views.setViewVisibility(viewId, View.VISIBLE)
+                    views.setTextViewText(viewId, line)
+                } else {
+                    views.setViewVisibility(viewId, View.GONE)
                 }
             }
-            views.setTextViewText(R.id.widget_ticker, tickerText)
-            views.setTextColor(R.id.widget_ticker, appContext.getColor(tickerColor))
 
-            val updatedText = if (refreshing) {
-                appContext.getString(R.string.widget_refreshing)
-            } else {
-                val stamp = formatHourMinute(payload?.updatedAtEpochMs)
-                    ?: formatHourMinute(repository.lastFetchedAt)
-                if (stamp != null) {
-                    appContext.getString(R.string.widget_last_updated, stamp)
-                } else {
-                    WIDGET_EMPTY_VALUE
+            // 뉴스·일정이 없을 때만 이름 붙은 상태 문구를 보여 준다.
+            val placeholderText = when (ticker.placeholder) {
+                TickerPlaceholder.NONE -> null
+                TickerPlaceholder.NO_NEWS -> appContext.getString(R.string.widget_no_news)
+                TickerPlaceholder.NOT_CONFIGURED -> appContext.getString(R.string.widget_not_configured)
+                TickerPlaceholder.TAP_TO_REFRESH -> appContext.getString(R.string.widget_tap_to_refresh)
+                TickerPlaceholder.LOADING -> appContext.getString(R.string.widget_loading)
+                TickerPlaceholder.NO_DATA -> appContext.getString(R.string.widget_no_data)
+            }
+            if (placeholderText != null) {
+                views.setViewVisibility(R.id.widget_ticker_empty, View.VISIBLE)
+                views.setTextViewText(R.id.widget_ticker_empty, placeholderText)
+                val placeholderColor = when (ticker.placeholder) {
+                    TickerPlaceholder.NOT_CONFIGURED, TickerPlaceholder.LOADING -> R.color.widget_accent
+                    else -> R.color.widget_text_secondary
                 }
+                views.setTextColor(R.id.widget_ticker_empty, appContext.getColor(placeholderColor))
+            } else {
+                views.setViewVisibility(R.id.widget_ticker_empty, View.GONE)
+            }
+
+            // 오류는 하단 좌측 작은 경고 배지에만 — 캐시 뉴스·일정은 위에서 그대로 그렸다.
+            if (ticker.showError) {
+                views.setViewVisibility(R.id.widget_error, View.VISIBLE)
+                views.setTextViewText(
+                    R.id.widget_error,
+                    appContext.getString(R.string.widget_error_badge, ticker.error.orEmpty()),
+                )
+            } else {
+                views.setViewVisibility(R.id.widget_error, View.GONE)
+            }
+
+            // ---- 헤더 갱신 시각 ------------------------------------------------
+            val updatedText = if (configured) {
+                formatUpdatedLabel(
+                    updatedAtEpochMs = payload?.updatedAtEpochMs,
+                    lastFetchedAt = repository.lastFetchedAt,
+                    refreshing = refreshing,
+                    refreshingText = appContext.getString(R.string.widget_refreshing),
+                )
+            } else {
+                WIDGET_EMPTY_VALUE
             }
             views.setTextViewText(R.id.widget_updated, updatedText)
-            views.setTextColor(
-                R.id.widget_updated,
-                appContext.getColor(if (refreshing) R.color.widget_accent else R.color.widget_text_muted),
-            )
-            return views
-        }
+            val updatedColor = when {
+                refreshing -> R.color.widget_accent
+                else -> R.color.widget_text_muted
+            }
+            views.setTextColor(R.id.widget_updated, appContext.getColor(updatedColor))
 
-        private fun setEmptyMetrics(views: RemoteViews, context: Context) {
-            views.setTextViewText(R.id.widget_battery_value, WIDGET_EMPTY_VALUE)
-            views.setTextViewText(R.id.widget_memory_value, WIDGET_EMPTY_VALUE)
-            views.setTextViewText(R.id.widget_disk_value, WIDGET_EMPTY_VALUE)
-            views.setTextViewText(R.id.widget_queue_value, WIDGET_EMPTY_VALUE)
-            views.setTextViewText(R.id.widget_ai_value, WIDGET_EMPTY_VALUE)
-            views.setTextColor(
-                R.id.widget_ai_value,
-                context.getColor(R.color.widget_text_primary),
-            )
+            return views
         }
 
         private fun mainPendingIntent(context: Context): PendingIntent {

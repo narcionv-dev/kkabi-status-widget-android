@@ -6,6 +6,6 @@
         android:width="1dp"
         android:color="@color/widget_refresh_border" />
     <size
-        android:width="26dp"
-        android:height="26dp" />
+        android:width="44dp"
+        android:height="44dp" />
 </shape>

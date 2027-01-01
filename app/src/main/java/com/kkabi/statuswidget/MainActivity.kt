@@ -1,7 +1,11 @@
 package com.kkabi.statuswidget
 
 import android.app.Activity
+import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.WindowInsets
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -30,6 +34,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        applyEdgeToEdgeInsets()
 
         repository = MetricsRepository(this)
         urlInput = findViewById(R.id.worker_url)
@@ -47,6 +52,70 @@ class MainActivity : Activity() {
         refreshButton.setOnClickListener { onRefreshClicked() }
 
         render(repository.loadCachedPayload())
+    }
+
+    /**
+     * Android 15(edge-to-edge 강제)에서 상단 제목이 상태바 시계와 겹치지 않게
+     * systemBars inset 만큼 루트 콘텐츠 패딩을 더한다. AndroidX 없이 순수 프레임워크 API만 쓴다.
+     */
+    @Suppress("DEPRECATION")
+    private fun applyEdgeToEdgeInsets() {
+        val root = findViewById<View>(R.id.main_root)
+        val content = findViewById<View>(R.id.main_content)
+        val baseLeft = content.paddingLeft
+        val baseTop = content.paddingTop
+        val baseRight = content.paddingRight
+        val baseBottom = content.paddingBottom
+
+        // 모든 버전에서 같은 방식(콘텐츠가 시스템 바 뒤까지 그리고, inset 만큼 패딩)으로 맞춘다.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                )
+        }
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            val left: Int
+            val top: Int
+            val right: Int
+            val bottom: Int
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                left = bars.left
+                top = bars.top
+                right = bars.right
+                bottom = bars.bottom
+            } else {
+                @Suppress("DEPRECATION")
+                left = insets.systemWindowInsetLeft
+                @Suppress("DEPRECATION")
+                top = insets.systemWindowInsetTop
+                @Suppress("DEPRECATION")
+                right = insets.systemWindowInsetRight
+                @Suppress("DEPRECATION")
+                bottom = insets.systemWindowInsetBottom
+            }
+            content.setPadding(
+                baseLeft + left,
+                baseTop + top,
+                baseRight + right,
+                baseBottom + bottom,
+            )
+            insets
+        }
+        root.requestApplyInsets()
     }
 
     private fun onSaveClicked() {
