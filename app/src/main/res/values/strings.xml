@@ -20,7 +20,7 @@
 
     <!-- 다크 벤토 그리드 홈 화면 위젯 -->
     <string name="widget_title">S21 상태</string>
-    <string name="widget_description">S21 상태 벤토 칩과 휴무일정·실시간 뉴스 5줄 (4×2, 세로로 4×3까지 확장)</string>
+    <string name="widget_description">S21 상태 벤토 칩과 뉴스·휴무일정 2단 (4×2, 세로로 4×3까지 확장)</string>
     <string name="widget_refresh_symbol">↻</string>
     <string name="widget_refresh_cd">수동 새로고침</string>
     <string name="widget_label_battery">배터리</string>
@@ -29,7 +29,9 @@
     <string name="widget_label_queue">큐</string>
     <string name="widget_label_ai">AI 키</string>
     <string name="widget_value_placeholder">—</string>
-    <string name="widget_schedule_tag">일정</string>
+    <string name="widget_schedule_tag">휴무 · 일정</string>
+    <string name="widget_schedule_empty">등록된 휴무 없음</string>
+    <string name="widget_news_tag">뉴스</string>
     <string name="widget_not_configured">앱에서 URL·토큰을 입력해 주세요</string>
     <string name="widget_no_news">아직 뉴스 없음</string>
     <string name="widget_no_data">아직 받은 지표 없음</string>

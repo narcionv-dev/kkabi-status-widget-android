@@ -134,6 +134,9 @@ class WidgetFormatTest {
 
         val content = buildTickerContent(payload, TimeSlot.MORNING)
         assertEquals("오늘 휴무: 승연·가빈", content.schedule)
+        // 오른쪽 '휴무 · 일정' 카드용 다줄 목록 — 최대 6줄까지 유지한다.
+        assertEquals(listOf("오늘 휴무: 승연·가빈", "내일 휴무: 현석"), content.scheduleLines)
+        assertEquals(6, normalizeScheduleLines((1..8).joinToString("\n") { "일정 $it" }).size)
         assertEquals(listOf("뉴스 하나", "뉴스 둘"), content.news)
         assertFalse(content.isEmpty)
 

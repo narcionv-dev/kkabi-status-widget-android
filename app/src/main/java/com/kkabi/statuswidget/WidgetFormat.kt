@@ -11,6 +11,9 @@ const val WIDGET_EMPTY_VALUE: String = "—"
 /** 위젯 하단 티커에 표시하는 실시간 뉴스 최대 줄 수. */
 const val MAX_WIDGET_NEWS_ITEMS: Int = 5
 
+/** 오른쪽 '휴무 · 일정' 카드에 표시하는 최대 줄 수. */
+const val MAX_WIDGET_SCHEDULE_LINES: Int = 6
+
 /** S21 `status_metrics`가 뉴스 헤드라인 5개를 잇는 구분자(` · `). */
 private val NEWS_SEPARATOR = Regex("\\s+·\\s+")
 
@@ -107,17 +110,28 @@ fun splitNewsItems(news: String, maxNews: Int = MAX_WIDGET_NEWS_ITEMS): List<Str
         .take(maxNews)
 }
 
-/** 휴무일정은 1줄만 — 첫 번째 비지 않은 줄을 공백 정리해 돌려준다(없으면 빈 문자열). */
-fun normalizeScheduleLine(schedule: String): String =
-    schedule.lineSequence()
+/** 휴무일정을 비지 않은 줄만 공백 정리해 앞의 [maxLines]줄까지 돌려준다(최대 6줄). */
+fun normalizeScheduleLines(
+    schedule: String,
+    maxLines: Int = MAX_WIDGET_SCHEDULE_LINES,
+): List<String> {
+    if (maxLines <= 0) return emptyList()
+    return schedule.lineSequence()
         .map { it.trim().replace(Regex("\\s+"), " ") }
-        .firstOrNull { it.isNotEmpty() }
-        .orEmpty()
+        .filter { it.isNotEmpty() }
+        .take(maxLines)
+        .toList()
+}
 
-/** 위젯 티커 카드에 그릴 내용 — 휴무일정 1줄(최상단 강조) + 뉴스 최대 5줄. */
+/** 휴무일정 1줄 요약 — 첫 번째 비지 않은 줄을 공백 정리해 돌려준다(없으면 빈 문자열). */
+fun normalizeScheduleLine(schedule: String): String =
+    normalizeScheduleLines(schedule, maxLines = 1).firstOrNull().orEmpty()
+
+/** 위젯 카드에 그릴 내용 — 휴무일정(최대 6줄, 첫 줄 요약 포함) + 뉴스 최대 5줄. */
 data class WidgetTickerContent(
     val schedule: String = "",
     val news: List<String> = emptyList(),
+    val scheduleLines: List<String> = emptyList(),
 ) {
     val isEmpty: Boolean get() = schedule.isEmpty() && news.isEmpty()
 }
@@ -129,9 +143,11 @@ fun buildTickerContent(
     maxNews: Int = MAX_WIDGET_NEWS_ITEMS,
 ): WidgetTickerContent {
     val slotData = payload?.tickerFor(slot) ?: return WidgetTickerContent()
+    val scheduleLines = normalizeScheduleLines(slotData.schedule)
     return WidgetTickerContent(
-        schedule = normalizeScheduleLine(slotData.schedule),
+        schedule = scheduleLines.firstOrNull().orEmpty(),
         news = splitNewsItems(slotData.news, maxNews),
+        scheduleLines = scheduleLines,
     )
 }
 
@@ -169,6 +185,7 @@ data class WidgetTickerModel(
     val placeholder: TickerPlaceholder = TickerPlaceholder.NONE,
     val error: String? = null,
     val refreshing: Boolean = false,
+    val scheduleLines: List<String> = emptyList(),
 ) {
     val hasSchedule: Boolean get() = schedule.isNotEmpty()
     val hasNews: Boolean get() = news.isNotEmpty()
@@ -200,6 +217,7 @@ fun buildWidgetTickerModel(
             placeholder = if (content.isEmpty) TickerPlaceholder.NO_NEWS else TickerPlaceholder.NONE,
             error = error,
             refreshing = refreshing,
+            scheduleLines = content.scheduleLines,
         )
     }
     val placeholder = when {

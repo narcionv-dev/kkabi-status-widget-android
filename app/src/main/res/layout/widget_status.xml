@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  S21 상태 위젯 — One UI 다크 벤토 그리드.
+  S21 상태 위젯 — One UI 다크 벤토 그리드 (v0.2.1: 글씨 확대 + 하단 뉴스·휴무일정 2단 분할).
   바탕 #0F141A · 칩 #1A222C · 모서리 바깥 16dp / 안쪽 칩 10dp · 여백 8/12/16dp.
-  헤더(44dp) → 벤토 지표 칩 → 뉴스·휴무일정 티커 카드 → 하단 좌측 오류 배지.
+  헤더(40dp) → 벤토 지표 칩 → 하단 2단(왼쪽 뉴스 1.25 : 오른쪽 휴무·일정 0.95) → 하단 좌측 오류 배지.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
@@ -15,10 +15,10 @@
     android:paddingEnd="12dp"
     android:paddingBottom="8dp">
 
-    <!-- 헤더: 상태 점 · S21 상태 · KST 슬롯 배지 · 갱신 시각(HH:mm) · 새로고침(터치 44dp) -->
+    <!-- 헤더: 상태 점 · S21 상태 · KST 슬롯 배지 · 갱신 시각(HH:mm) · 새로고침(터치 40dp) -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="44dp"
+        android:layout_height="40dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -41,7 +41,7 @@
             android:maxLines="1"
             android:text="@string/widget_title"
             android:textColor="@color/widget_text_primary"
-            android:textSize="13sp" />
+            android:textSize="15sp" />
 
         <TextView
             android:id="@+id/widget_slot_badge"
@@ -57,7 +57,7 @@
             android:paddingBottom="2dp"
             android:text="@string/widget_value_placeholder"
             android:textColor="@color/widget_slot_text"
-            android:textSize="10sp" />
+            android:textSize="11sp" />
 
         <!-- RemoteViews 는 plain View 를 허용하지 않으므로 빈 TextView 로 여백을 만든다. -->
         <TextView
@@ -75,12 +75,12 @@
             android:maxLines="1"
             android:text="@string/widget_value_placeholder"
             android:textColor="@color/widget_text_muted"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/widget_refresh_btn"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:background="@drawable/widget_refresh_btn"
             android:contentDescription="@string/widget_refresh_cd"
             android:gravity="center"
@@ -88,14 +88,14 @@
             android:maxLines="1"
             android:text="@string/widget_refresh_symbol"
             android:textColor="@color/widget_text_secondary"
-            android:textSize="17sp" />
+            android:textSize="19sp" />
     </LinearLayout>
 
     <!-- 중단: 벤토 지표 칩 — 메모리(RSS) · 디스크 여유 · 큐 · AI 키 · 배터리(값 있을 때만) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="6dp"
         android:baselineAligned="false"
         android:orientation="horizontal">
 
@@ -119,7 +119,7 @@
                 android:maxLines="1"
                 android:text="@string/widget_label_memory"
                 android:textColor="@color/widget_text_muted"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -139,7 +139,7 @@
                     android:maxLines="1"
                     android:text="@string/widget_value_placeholder"
                     android:textColor="@color/widget_text_primary"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <TextView
                     android:id="@+id/widget_memory_unit"
@@ -149,7 +149,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textColor="@color/widget_text_muted"
-                    android:textSize="9sp" />
+                    android:textSize="11sp" />
             </LinearLayout>
         </LinearLayout>
 
@@ -174,7 +174,7 @@
                 android:maxLines="1"
                 android:text="@string/widget_label_disk"
                 android:textColor="@color/widget_text_muted"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -194,7 +194,7 @@
                     android:maxLines="1"
                     android:text="@string/widget_value_placeholder"
                     android:textColor="@color/widget_text_primary"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
 
                 <TextView
                     android:id="@+id/widget_disk_unit"
@@ -204,7 +204,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textColor="@color/widget_text_muted"
-                    android:textSize="9sp" />
+                    android:textSize="11sp" />
             </LinearLayout>
         </LinearLayout>
 
@@ -229,7 +229,7 @@
                 android:maxLines="1"
                 android:text="@string/widget_label_queue"
                 android:textColor="@color/widget_text_muted"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/widget_queue_value"
@@ -243,7 +243,7 @@
                 android:maxLines="1"
                 android:text="@string/widget_value_placeholder"
                 android:textColor="@color/widget_text_primary"
-                android:textSize="14sp" />
+                android:textSize="15sp" />
         </LinearLayout>
 
         <!-- AI 키: G·OR 처럼 간결하게 -->
@@ -267,7 +267,7 @@
                 android:maxLines="1"
                 android:text="@string/widget_label_ai"
                 android:textColor="@color/widget_text_muted"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/widget_ai_value"
@@ -281,7 +281,7 @@
                 android:maxLines="1"
                 android:text="@string/widget_value_placeholder"
                 android:textColor="@color/widget_text_primary"
-                android:textSize="14sp" />
+                android:textSize="15sp" />
         </LinearLayout>
 
         <!-- 배터리: 값이 null이면 provider 가 이 칩을 GONE 으로 숨긴다 -->
@@ -307,7 +307,7 @@
                 android:maxLines="1"
                 android:text="@string/widget_label_battery"
                 android:textColor="@color/widget_text_muted"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/widget_battery_value"
@@ -321,33 +321,125 @@
                 android:maxLines="1"
                 android:text="@string/widget_value_placeholder"
                 android:textColor="@color/widget_text_primary"
-                android:textSize="13sp" />
+                android:textSize="14sp" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- 하단: 뉴스·휴무일정 티커 카드 (휴무일정 1줄 최상단 강조 + 실시간 뉴스 최대 5줄) -->
+    <!-- 하단: 2단 벤토 행 — 왼쪽 뉴스(1.25) : 오른쪽 휴무·일정(0.95), 8dp 간격 -->
     <LinearLayout
-        android:id="@+id/widget_ticker_card"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="6dp"
         android:layout_weight="1"
-        android:background="@drawable/widget_chip"
-        android:orientation="vertical"
-        android:paddingStart="8dp"
-        android:paddingTop="4dp"
-        android:paddingEnd="8dp"
-        android:paddingBottom="4dp">
+        android:baselineAligned="false"
+        android:orientation="horizontal">
 
-        <!-- 휴무일정: 있으면 최상단에 강조 -->
+        <!-- 왼쪽 카드: 실시간 뉴스 최대 5줄 (13sp, 줄마다 한 줄) -->
+        <LinearLayout
+            android:id="@+id/widget_ticker_card"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1.25"
+            android:background="@drawable/widget_chip"
+            android:orientation="vertical"
+            android:paddingStart="8dp"
+            android:paddingTop="5dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="5dp">
+
+            <TextView
+                android:id="@+id/widget_news_tag"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/widget_news_tag"
+                android:textColor="@color/widget_accent"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/widget_news_1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/widget_news_2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/widget_news_3"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/widget_news_4"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/widget_news_5"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="13sp" />
+
+            <!-- 뉴스가 없을 때만 보이는 이름 붙은 상태 문구 -->
+            <TextView
+                android:id="@+id/widget_ticker_empty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="2"
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- 오른쪽 카드: 휴무 · 일정 — 항상 보이고, 없으면 흐린 자리표시 문구 -->
         <LinearLayout
             android:id="@+id/widget_schedule_row"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="2dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:visibility="gone">
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="8dp"
+            android:layout_weight="0.95"
+            android:background="@drawable/widget_chip"
+            android:orientation="vertical"
+            android:paddingStart="8dp"
+            android:paddingTop="5dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="5dp">
 
             <TextView
                 android:id="@+id/widget_schedule_tag"
@@ -358,88 +450,27 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:paddingStart="6dp"
-                android:paddingTop="1dp"
+                android:paddingTop="2dp"
                 android:paddingEnd="6dp"
-                android:paddingBottom="1dp"
+                android:paddingBottom="2dp"
                 android:text="@string/widget_schedule_tag"
                 android:textColor="@color/widget_tag_text"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/widget_schedule"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
+                android:layout_marginTop="4dp"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
-                android:maxLines="1"
-                android:textColor="@color/widget_text_primary"
-                android:textSize="11sp" />
+                android:lineSpacingExtra="1dp"
+                android:maxLines="6"
+                android:text="@string/widget_schedule_empty"
+                android:textColor="@color/widget_text_muted"
+                android:textSize="13sp" />
         </LinearLayout>
-
-        <!-- 실시간 뉴스 5줄: 줄마다 하나씩, 왼쪽 시작선 정렬 -->
-        <TextView
-            android:id="@+id/widget_news_1"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textColor="@color/widget_text_secondary"
-            android:textSize="11sp" />
-
-        <TextView
-            android:id="@+id/widget_news_2"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textColor="@color/widget_text_secondary"
-            android:textSize="11sp" />
-
-        <TextView
-            android:id="@+id/widget_news_3"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textColor="@color/widget_text_secondary"
-            android:textSize="11sp" />
-
-        <TextView
-            android:id="@+id/widget_news_4"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textColor="@color/widget_text_secondary"
-            android:textSize="11sp" />
-
-        <TextView
-            android:id="@+id/widget_news_5"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textColor="@color/widget_text_secondary"
-            android:textSize="11sp" />
-
-        <!-- 뉴스·일정이 없을 때만 보이는 이름 붙은 상태 문구 -->
-        <TextView
-            android:id="@+id/widget_ticker_empty"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textColor="@color/widget_text_secondary"
-            android:textSize="11sp" />
     </LinearLayout>
 
     <!-- 하단 좌측: 오류가 있을 때만 작게 뜨는 경고 배지 -->
@@ -452,5 +483,5 @@
         android:includeFontPadding="false"
         android:maxLines="1"
         android:textColor="@color/widget_warn"
-        android:textSize="10sp" />
+        android:textSize="11sp" />
 </LinearLayout>
