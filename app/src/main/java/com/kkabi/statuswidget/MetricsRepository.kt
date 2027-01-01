@@ -8,7 +8,7 @@ import java.net.URL
  * `GET /metrics` 호출과 설정·마지막 응답 저장.
  *
  * - 설정·캐시는 `MODE_PRIVATE` SharedPreferences 에만 둔다(백업 제외: allowBackup=false).
- *   키: base_url · read_token · last_json · last_fetched_at · last_error
+ *   키: base_url · read_token · update_token · last_json · last_fetched_at · last_error
  * - 토큰은 Authorization 헤더에만 넣고 로그·URL·오류 메시지에 절대 남기지 않는다.
  * - HttpURLConnection, connect/read timeout 각 8초.
  * - DNS 실패·연결 시간 초과는 [MetricsFetcher] 가 1.5초 쉬었다가 1회만 다시 시도한다.
@@ -32,6 +32,17 @@ class MetricsRepository(context: Context) {
             prefs.edit().putString(KEY_READ_TOKEN, value).apply()
         }
 
+    /**
+     * 원격 업데이트 토큰 — Worker의 `RELAY_TOKEN`. 위젯 `↑` 의 `POST /widget/update-apply` 인증에만 쓴다.
+     * 읽기 토큰(`METRICS_READ_TOKEN`)과 별개이며, 비어 있으면 위젯 `↑` 는 요청 없이 설정 안내만 보여 준다.
+     * 로그·오류 메시지 출력 금지.
+     */
+    var updateToken: String
+        get() = prefs.getString(KEY_UPDATE_TOKEN, "").orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_UPDATE_TOKEN, value.trim()).apply()
+        }
+
     /** 마지막 성공 응답을 받은 시각(epoch ms), 없으면 0. */
     val lastFetchedAt: Long
         get() = prefs.getLong(KEY_LAST_FETCHED_AT, 0L)
@@ -48,11 +59,12 @@ class MetricsRepository(context: Context) {
      * 입력을 정리해 저장한다.
      * @return 정규화된 `/metrics` 주소, 주소가 형식에 맞지 않으면 null(저장하지 않음).
      */
-    fun saveConfig(rawUrl: String, rawToken: String): String? {
+    fun saveConfig(rawUrl: String, rawToken: String, rawUpdateToken: String): String? {
         val normalized = normalizeMetricsUrl(rawUrl) ?: return null
         prefs.edit()
             .putString(KEY_BASE_URL, normalized)
             .putString(KEY_READ_TOKEN, rawToken.trim())
+            .putString(KEY_UPDATE_TOKEN, rawUpdateToken.trim())
             .apply()
         return normalized
     }
@@ -148,6 +160,7 @@ class MetricsRepository(context: Context) {
         const val PREFS_NAME = "kkabi_status_widget_prefs"
         const val KEY_BASE_URL = "base_url"
         const val KEY_READ_TOKEN = "read_token"
+        const val KEY_UPDATE_TOKEN = "update_token"
         const val KEY_LAST_JSON = "last_json"
         const val KEY_LAST_FETCHED_AT = "last_fetched_at"
         const val KEY_LAST_ERROR = "last_error"

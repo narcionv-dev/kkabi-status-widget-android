@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 4×2 다크 벤토 그리드 홈 화면 위젯 (4×3 세로 확장 가능).
  *
  * - 캐시된 `GET /metrics` 결과(SharedPreferences)를 [RemoteViews] 로 즉시 그린다.
- * - 상단 헤더: 상태 점(ONLINE/STALE/OFFLINE) · `S21 상태` · KST 슬롯 배지 · 갱신 시각 `HH:mm` · 새로고침(터치 40dp).
+ * - 상단 헤더: 상태 점(ONLINE/STALE/OFFLINE) · `S21 상태` · KST 슬롯 배지 · 갱신 시각 `HH:mm` · 원격 업데이트 `↑`(확인창) · 새로고침 `↻`(터치 36dp).
  * - 중단 벤토 칩: 메모리(RSS) · 디스크 여유 · 큐 · AI 키, 배터리는 값이 있을 때만 표시.
  * - 상태 요약 라인(v0.2.3): 주니어 신문 발행 상태(news_status) · GitHub 열린 PR/CI(gh_status).
  *   선택 필드라 값이 null 이면 각각(둘 다 없으면 행 전체) GONE 으로 숨긴다.
@@ -115,6 +115,7 @@ class StatusWidgetProvider : AppWidgetProvider() {
         private const val THREAD_NAME = "status-widget-refresh"
         private const val REQUEST_CODE_MAIN = 100
         private const val REQUEST_CODE_REFRESH = 101
+        private const val REQUEST_CODE_UPDATE = 102
 
         private val refreshInFlight = AtomicBoolean(false)
 
@@ -149,6 +150,7 @@ class StatusWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_slot_badge, slot.label)
             views.setOnClickPendingIntent(R.id.widget_root, mainPendingIntent(appContext))
             views.setOnClickPendingIntent(R.id.widget_refresh_btn, refreshPendingIntent(appContext))
+            views.setOnClickPendingIntent(R.id.widget_update_btn, updatePendingIntent(appContext))
 
             val configured = repository.isConfigured()
             val payload = if (configured) repository.loadCachedPayload() else null
@@ -338,6 +340,19 @@ class StatusWidgetProvider : AppWidgetProvider() {
             return PendingIntent.getBroadcast(
                 context,
                 REQUEST_CODE_REFRESH,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+
+        /** 위젯 `↑` → 실수 방지 확인 다이얼로그([UpdateConfirmActivity], exported=false). */
+        private fun updatePendingIntent(context: Context): PendingIntent {
+            val intent = Intent(context, UpdateConfirmActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            return PendingIntent.getActivity(
+                context,
+                REQUEST_CODE_UPDATE,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )

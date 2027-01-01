@@ -26,6 +26,15 @@
             </intent-filter>
         </activity>
 
+        <!-- 위젯 ↑ 원격 업데이트 확인 다이얼로그 — 위젯 PendingIntent 만 열 수 있다(exported=false) -->
+        <activity
+            android:name=".UpdateConfirmActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/update_dialog_title"
+            android:noHistory="true"
+            android:theme="@style/UpdateConfirmDialogTheme" />
+
         <receiver
             android:name=".StatusWidgetProvider"
             android:exported="true"

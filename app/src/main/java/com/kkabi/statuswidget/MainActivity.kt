@@ -16,7 +16,7 @@ import kotlin.math.floor
 
 /**
  * 최소 설정·미리보기 화면(골격).
- * - Worker 주소·읽기 토큰 입력/저장 → GET /metrics 새로고침
+ * - Worker 주소·읽기 토큰·원격 업데이트 토큰(RELAY_TOKEN, 선택) 입력/저장 → GET /metrics 새로고침
  * - 현재 상태(ONLINE/STALE/OFFLINE)·마지막 갱신·오류·수치 미리보기
  * 다크 테마 XML View, 순수 android.app.Activity (AndroidX·Compose 없음).
  */
@@ -25,6 +25,7 @@ class MainActivity : Activity() {
     private lateinit var repository: MetricsRepository
     private lateinit var urlInput: EditText
     private lateinit var tokenInput: EditText
+    private lateinit var updateTokenInput: EditText
     private lateinit var statusBadge: TextView
     private lateinit var statusLine: TextView
     private lateinit var detailView: TextView
@@ -39,6 +40,7 @@ class MainActivity : Activity() {
         repository = MetricsRepository(this)
         urlInput = findViewById(R.id.worker_url)
         tokenInput = findViewById(R.id.read_token)
+        updateTokenInput = findViewById(R.id.update_token)
         statusBadge = findViewById(R.id.status_badge)
         statusLine = findViewById(R.id.status_line)
         detailView = findViewById(R.id.detail_view)
@@ -47,11 +49,16 @@ class MainActivity : Activity() {
 
         urlInput.setText(repository.baseUrl)
         tokenInput.setText(repository.readToken)
+        updateTokenInput.setText(repository.updateToken)
 
         saveButton.setOnClickListener { onSaveClicked() }
         refreshButton.setOnClickListener { onRefreshClicked() }
 
         render(repository.loadCachedPayload())
+        // 위젯 ↑ → 설정 안내를 거쳐 들어온 경우 원격 업데이트 토큰 칸으로 바로 이동한다.
+        if (intent?.getBooleanExtra(EXTRA_FOCUS_UPDATE_TOKEN, false) == true) {
+            updateTokenInput.requestFocus()
+        }
     }
 
     /**
@@ -119,7 +126,11 @@ class MainActivity : Activity() {
     }
 
     private fun onSaveClicked() {
-        val normalized = repository.saveConfig(urlInput.text.toString(), tokenInput.text.toString())
+        val normalized = repository.saveConfig(
+            urlInput.text.toString(),
+            tokenInput.text.toString(),
+            updateTokenInput.text.toString(),
+        )
         if (normalized == null) {
             statusLine.text = getString(R.string.invalid_url)
             return
@@ -255,6 +266,9 @@ class MainActivity : Activity() {
         if (epochMs <= 0L) "—" else TIME_FORMAT.format(Instant.ofEpochMilli(epochMs))
 
     companion object {
+        /** 설정 화면을 열 때 원격 업데이트 토큰 입력칸으로 포커스를 옮기는 extra. */
+        const val EXTRA_FOCUS_UPDATE_TOKEN = "focus_update_token"
+
         private val TIME_FORMAT: DateTimeFormatter =
             DateTimeFormatter.ofPattern("MM-dd HH:mm:ss").withZone(KST)
     }
