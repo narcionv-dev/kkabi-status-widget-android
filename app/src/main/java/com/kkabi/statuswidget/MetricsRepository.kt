@@ -1,11 +1,8 @@
 package com.kkabi.statuswidget
 
 import android.content.Context
-import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.SocketTimeoutException
 import java.net.URL
-import java.net.UnknownHostException
 
 /**
  * `GET /metrics` 호출과 설정·마지막 응답 저장.
@@ -14,6 +11,7 @@ import java.net.UnknownHostException
  *   키: base_url · read_token · last_json · last_fetched_at · last_error
  * - 토큰은 Authorization 헤더에만 넣고 로그·URL·오류 메시지에 절대 남기지 않는다.
  * - HttpURLConnection, connect/read timeout 각 8초.
+ * - DNS 실패·연결 시간 초과는 [MetricsFetcher] 가 1.5초 쉬었다가 1회만 다시 시도한다.
  */
 class MetricsRepository(context: Context) {
 
@@ -99,9 +97,22 @@ class MetricsRepository(context: Context) {
             return recordFailure(FetchOutcome.failure(FetchError.NOT_CONFIGURED, "읽기 토큰을 먼저 입력하세요"))
         }
 
+        val execution = MetricsFetcher().execute { executeOnce(normalized, token) }
+        if (!execution.outcome.ok) {
+            return recordFailure(execution.outcome)
+        }
+        recordSuccess(execution.body.orEmpty())
+        return execution.outcome
+    }
+
+    /**
+     * HTTP GET 한 번 — 200이면 본문을 돌려주고, 다른 응답 코드면 [HttpStatusException] 을 던진다.
+     * 연결·읽기 예외는 그대로 전파해 [MetricsFetcher] 가 재시도 여부를 판단하게 한다.
+     */
+    private fun executeOnce(normalizedUrl: String, token: String): String {
         var connection: HttpURLConnection? = null
-        return try {
-            connection = (URL(normalized).openConnection() as HttpURLConnection).apply {
+        try {
+            connection = (URL(normalizedUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS
@@ -112,25 +123,9 @@ class MetricsRepository(context: Context) {
             }
             val code = connection.responseCode
             if (code == HTTP_OK) {
-                val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                val payload = parseMetrics(body)
-                if (payload == null) {
-                    recordFailure(FetchOutcome.failure(FetchError.PARSE, "응답 해석 실패 — /metrics JSON 형식이 아닙니다", code))
-                } else {
-                    recordSuccess(body)
-                    FetchOutcome.success(payload, code)
-                }
-            } else {
-                recordFailure(FetchOutcome.failure(errorForHttp(code), messageForHttp(code), code))
+                return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             }
-        } catch (e: SocketTimeoutException) {
-            recordFailure(FetchOutcome.failure(FetchError.TIMEOUT, "시간 초과 — 연결을 확인하세요"))
-        } catch (e: UnknownHostException) {
-            recordFailure(FetchOutcome.failure(FetchError.NETWORK, "주소를 찾을 수 없습니다 — Worker 주소를 확인하세요"))
-        } catch (e: IOException) {
-            recordFailure(FetchOutcome.failure(FetchError.NETWORK, "네트워크 오류 — 연결을 확인하세요"))
-        } catch (e: Exception) {
-            recordFailure(FetchOutcome.failure(FetchError.NETWORK, "요청에 실패했습니다"))
+            throw HttpStatusException(code)
         } finally {
             connection?.disconnect()
         }
@@ -160,22 +155,7 @@ class MetricsRepository(context: Context) {
         const val TIMEOUT_MS = 8_000
         private const val HTTP_OK = 200
 
-        private fun errorForHttp(code: Int): FetchError = when (code) {
-            401, 403 -> FetchError.UNAUTHORIZED
-            404 -> FetchError.NOT_FOUND
-            else -> FetchError.HTTP_ERROR
-        }
-
-        /** 짧은 한글 안내 — 서버 원문 대신 상태 코드를 뜻으로 옮긴다. */
-        fun messageForHttp(code: Int): String = when (code) {
-            401 -> "인증 실패(HTTP 401) — 읽기 토큰을 확인하세요"
-            403 -> "접근 거부(HTTP 403) — 이 토큰으로는 읽을 수 없습니다"
-            404 -> "지표 없음(HTTP 404) — S21이 아직 /metrics에 올리지 않았습니다"
-            405 -> "허용되지 않는 요청(HTTP 405)"
-            413 -> "요청 본문이 너무 큽니다(HTTP 413)"
-            429 -> "요청이 너무 많습니다(HTTP 429) — 잠시 뒤 다시 시도하세요"
-            in 500..599 -> "Worker 오류(HTTP $code) — 잠시 뒤 다시 시도하세요"
-            else -> "요청 실패(HTTP $code)"
-        }
+        /** 짧은 한글 안내 — 서버 원문 대신 상태 코드를 뜻으로 옮긴다. 구현은 [MetricsFetcher] 에 둔다. */
+        fun messageForHttp(code: Int): String = MetricsFetcher.messageForHttp(code)
     }
 }
