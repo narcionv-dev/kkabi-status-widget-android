@@ -18,6 +18,12 @@ const val STALE_MAX_AGE_MS: Long = 3 * 60 * 60 * 1000L
 
 private val SLOT_KEYS = setOf("morning", "day", "evening", "night")
 
+/** Worker `metrics.ts` 검증 범위와 같은 상한 — 범위 밖 값은 방어적으로 null 처리한다. */
+private const val MAX_NEWS_ISSUE = 99_999
+private const val MAX_NEWS_PR = 999_999
+private const val MAX_GH_STATUS_COUNT = 1_000
+private val DATE_KEY_PATTERN = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+
 // --------------------------------------------------------------------------- 파싱
 
 /**
@@ -95,6 +101,9 @@ fun parseMetrics(json: String): MetricsPayload? {
         }
     }
 
+    val newsStatus = parseNewsStatus(root.optJSONObject("news_status"))
+    val ghStatus = parseGhStatus(root.optJSONObject("gh_status"))
+
     return MetricsPayload(
         updatedAt = updatedAt,
         updatedAtEpochMs = parseIsoEpochMs(updatedAt),
@@ -105,6 +114,38 @@ fun parseMetrics(json: String): MetricsPayload? {
         flags = flags,
         ai = ai,
         ticker = ticker,
+        newsStatus = newsStatus,
+        ghStatus = ghStatus,
+    )
+}
+
+/**
+ * 선택 필드 `news_status` — 없거나 null(object 아님)이면 null(옛 8필드 서버 하위 호환).
+ * 필드가 빠지거나 범위 밖이어도 예외 없이 null/UNKNOWN 으로 정리한다.
+ */
+private fun parseNewsStatus(obj: JSONObject?): NewsStatus? {
+    if (obj == null) return null
+    val date = obj.optStringOrEmpty("date").trim().takeIf { DATE_KEY_PATTERN.matches(it) }
+    return NewsStatus(
+        date = date,
+        issue = obj.optIntInRangeOrNull("issue", 0, MAX_NEWS_ISSUE),
+        state = NewsState.fromKey(obj.optStringOrEmpty("state")),
+        pr = obj.optIntInRangeOrNull("pr", 1, MAX_NEWS_PR),
+    )
+}
+
+/**
+ * 선택 필드 `gh_status` — 없거나 null(object 아님)이면 null.
+ * 네 값은 각각 null 또는 0~1000 정수. 전부 null 이어도 객체가 있으면 모델은 두고,
+ * 표시 여부는 [formatGhStatus] 가 정한다.
+ */
+private fun parseGhStatus(obj: JSONObject?): GhStatus? {
+    if (obj == null) return null
+    return GhStatus(
+        openPrs = obj.optIntInRangeOrNull("open_prs", 0, MAX_GH_STATUS_COUNT),
+        ciOk = obj.optIntInRangeOrNull("ci_ok", 0, MAX_GH_STATUS_COUNT),
+        ciFail = obj.optIntInRangeOrNull("ci_fail", 0, MAX_GH_STATUS_COUNT),
+        ciPending = obj.optIntInRangeOrNull("ci_pending", 0, MAX_GH_STATUS_COUNT),
     )
 }
 
@@ -154,6 +195,22 @@ private fun JSONObject.optLongOrNull(key: String): Long? {
 }
 
 private fun JSONObject.optIntOrZero(key: String): Int = (optLongOrNull(key) ?: 0L).toInt()
+
+/** null·비정수·범위 밖·문자열 아닌 타입은 모두 null — 절대 예외를 내지 않는다. */
+private fun JSONObject.optIntInRangeOrNull(key: String, min: Int, max: Int): Int? {
+    if (!has(key) || isNull(key)) return null
+    val value = opt(key) ?: return null
+    val longValue = when (value) {
+        is Number -> {
+            val d = value.toDouble()
+            if (!d.isFinite() || d != Math.floor(d)) return null
+            value.toLong()
+        }
+        is String -> value.trim().toLongOrNull() ?: return null
+        else -> return null
+    }
+    return longValue.takeIf { it in min.toLong()..max.toLong() }?.toInt()
+}
 
 // --------------------------------------------------------------------------- 시간대 슬롯 (순수 함수)
 

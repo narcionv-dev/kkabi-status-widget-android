@@ -26,6 +26,11 @@ S21(Termux) 상태와 시간대별 뉴스·일정 문구를 보여 준다. 순�
   - `flags`: `{이름: true|false|정수}` (bool/int만, 최대 32개)
   - `ai`: `provider`(null 가능) · `configured` · `groq` · `openrouter`
   - `ticker`: `morning`·`day`·`evening`·`night` 각각 `{title, news, schedule, note}` (빈 문자열 가능)
+  - 선택 2필드(생략·null 허용, `kkabi-remote-web` `d616de7` PR #105 기준 · 기존 8필드 서버와 하위 호환):
+    - `news_status`: `{date: "YYYY-MM-DD"|null, issue: 0~99999|null, state: "published"|"pr_open"|"draft"|"pending"|"unknown", pr: 1~999999|null}` — 주니어 신문 오늘 발행 상태
+    - `gh_status`: `{open_prs, ci_ok, ci_fail, ci_pending: 0~1000|null}` — 열린 PR 수 · 최근 CI 결론(성공/실패/대기) 요약
+    - 위젯은 아래 `신문 ✓ 1/1 · 366호` / `PR 1 · CI ✓3 …1` 처럼 한 줄 상태 스트립으로 보여 주고, 값이 `null` 이면 그 부분(둘 다 없으면 줄 전체)을 숨긴다.
+  - `ticker.<slot>.schedule` 이 한 줄이면 ` | `(오늘/내일) → ` · `(개별 항목) 순으로 나눠 줄바꿈으로 표시한다(`/dinner/` 자동 휴무표 형식). 기존 `\n` 줄바꿈 형식도 그대로 호환.
 - 오류: 토큰 틀림 `401 {"ok":false,"error":"unauthorized"}`, 아직 지표 없음 `404 {"ok":false,"error":"not_found",...}`, 저장소 오류 `503`.
 - KST 시간대 슬롯 경계는 서버 `status_metrics.py slot_for_hour` 와 같다: `morning` 06~11 · `day` 11~19 · `evening` 19~24 · `night` 00~06.
 - 상태 판정(앱): `updated_at` 이 30분 이내 `ONLINE`, 3시간 이내 `STALE`, 그 밖/없음 `OFFLINE`.

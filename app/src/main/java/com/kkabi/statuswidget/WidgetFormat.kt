@@ -17,6 +17,16 @@ const val MAX_WIDGET_SCHEDULE_LINES: Int = 6
 /** S21 `status_metrics`가 뉴스 헤드라인 5개를 잇는 구분자(` · `). */
 private val NEWS_SEPARATOR = Regex("\\s+·\\s+")
 
+/** `/dinner/` 자동 휴무표의 오늘/내일 구분자(` | `) — 앞뒤 공백은 있어도 없어도 된다. */
+private val SCHEDULE_DAY_SEPARATOR = Regex("\\s*\\|\\s*")
+
+/** `/dinner/` 자동 휴무표의 항목 구분자(` · `) — 이름 내부의 `승연·가빈`(공백 없음)은 쪼개지 않는다. */
+private val SCHEDULE_ITEM_SEPARATOR = Regex("\\s+·\\s+")
+
+private val WHITESPACE = Regex("\\s+")
+
+private val DATE_KEY_PATTERN = Regex("^(\\d{4})-(\\d{2})-(\\d{2})$")
+
 /** 숫자(큰 글씨)와 단위(작은 글씨)를 나눠 그리기 위한 표시 조각. */
 data class MetricParts(val value: String, val unit: String = "")
 
@@ -110,17 +120,36 @@ fun splitNewsItems(news: String, maxNews: Int = MAX_WIDGET_NEWS_ITEMS): List<Str
         .take(maxNews)
 }
 
-/** 휴무일정을 비지 않은 줄만 공백 정리해 앞의 [maxLines]줄까지 돌려준다(최대 6줄). */
+/**
+ * 휴무일정을 비지 않은 줄만 공백 정리해 앞의 [maxLines]줄까지 돌려준다(최대 6줄).
+ *
+ * - 기존 수동 `schedule_file` 형식(줄바꿈 `\n` 으로 오는 여러 줄)은 그대로 호환한다.
+ * - `/dinner/` 자동 휴무표는 한 줄로 온다:
+ *   `오늘(1/1) 휴무 승연·가빈·현석·호년·형묵·도용 · 메모 신정 | 내일(1/2) 휴무 현석·호년·민주·춘옥·동희·종원`
+ *   → ` | ` 로 오늘/내일 블록을, ` · ` 로 개별 항목(조퇴·반차·메모 등)을 나눠 줄바꿈으로 읽기 좋게 만든다.
+ *   → `오늘(1/1) 휴무 승연·가빈·현석·호년·형묵·도용` / `메모 신정` / `내일(1/2) 휴무 …`
+ */
 fun normalizeScheduleLines(
     schedule: String,
     maxLines: Int = MAX_WIDGET_SCHEDULE_LINES,
 ): List<String> {
     if (maxLines <= 0) return emptyList()
-    return schedule.lineSequence()
-        .map { it.trim().replace(Regex("\\s+"), " ") }
-        .filter { it.isNotEmpty() }
-        .take(maxLines)
-        .toList()
+    val text = schedule.replace('\u00A0', ' ').replace("\r\n", "\n").replace('\r', '\n').trim()
+    if (text.isEmpty()) return emptyList()
+    val lines = if (text.contains('\n')) {
+        // 기존 수동 형식 — 줄바꿈을 그대로 줄로 쓴다.
+        text.lineSequence()
+            .map { it.trim().replace(WHITESPACE, " ") }
+            .filter { it.isNotEmpty() }
+            .toList()
+    } else {
+        // 한 줄 자동 형식 — ` | `(오늘/내일) → ` · `(항목) 순으로 나눠 각각 한 줄로 만든다.
+        text.split(SCHEDULE_DAY_SEPARATOR)
+            .flatMap { day -> day.split(SCHEDULE_ITEM_SEPARATOR) }
+            .map { it.trim().replace(WHITESPACE, " ") }
+            .filter { it.isNotEmpty() }
+    }
+    return lines.take(maxLines)
 }
 
 /** 휴무일정 1줄 요약 — 첫 번째 비지 않은 줄을 공백 정리해 돌려준다(없으면 빈 문자열). */
@@ -231,6 +260,101 @@ fun buildWidgetTickerModel(
         refreshing = refreshing,
     )
 }
+
+// --------------------------------------------------------------------------- 주니어 신문 · GitHub 상태
+
+/** 상태 문구 색조 — 위젯 트루 블랙 팔레트(에메랄드 · 앰버 · 보조 텍스트 · 흐린 텍스트)에 대응. */
+enum class StatusTone { OK, WARN, NEUTRAL, MUTED }
+
+/** `2027-01-01` → `1/1`(앞자리 0 없이). null 이거나 `YYYY-MM-DD` 형식이 아니면 null. */
+fun formatShortDateLabel(date: String?): String? {
+    val match = DATE_KEY_PATTERN.matchEntire(date?.trim().orEmpty()) ?: return null
+    val month = match.groupValues[2].toIntOrNull() ?: return null
+    val day = match.groupValues[3].toIntOrNull() ?: return null
+    if (month !in 1..12 || day !in 1..31) return null
+    return "$month/$day"
+}
+
+/**
+ * `news_status` → 위젯 요약 라인 문구. 값이 null 이면 null(위젯에서 GONE).
+ * - published: `신문 ✓ 1/1 · 366호`
+ * - pr_open: `신문 PR 열림 #9`
+ * - draft: `신문 초안 366호`
+ * - pending: `신문 대기 1/1`
+ * - unknown: `신문 미확인`
+ */
+fun formatNewsStatus(news: NewsStatus?): String? {
+    if (news == null) return null
+    val date = formatShortDateLabel(news.date)
+    val issue = news.issue?.let { "${it}호" }
+    val (label, details) = when (news.state) {
+        NewsState.PUBLISHED -> "신문 ✓" to listOfNotNull(date, issue)
+        NewsState.PR_OPEN -> "신문 PR 열림" to listOfNotNull(news.pr?.let { "#$it" })
+        NewsState.DRAFT -> "신문 초안" to listOfNotNull(issue)
+        NewsState.PENDING -> "신문 대기" to listOfNotNull(date)
+        NewsState.UNKNOWN -> "신문 미확인" to emptyList()
+    }
+    return if (details.isEmpty()) label else "$label ${details.joinToString(" · ")}"
+}
+
+/**
+ * 최근 CI 결론 요약 — 0 은 생략하고 `✓성공 ✕실패 …대기` 순서.
+ * 세 값이 모두 null 이면 null. 값은 있는데 모두 0 이면 `CI —`.
+ */
+fun formatCiSummary(ciOk: Int?, ciFail: Int?, ciPending: Int?): String? {
+    if (ciOk == null && ciFail == null && ciPending == null) return null
+    val tokens = mutableListOf<String>()
+    (ciOk ?: 0).takeIf { it > 0 }?.let { tokens.add("✓$it") }
+    (ciFail ?: 0).takeIf { it > 0 }?.let { tokens.add("✕$it") }
+    (ciPending ?: 0).takeIf { it > 0 }?.let { tokens.add("…$it") }
+    return if (tokens.isEmpty()) "CI —" else "CI " + tokens.joinToString(" ")
+}
+
+/**
+ * `gh_status` → 위젯 요약 라인 문구. 값이 null 이거나 네 값이 모두 null 이면 null(위젯에서 GONE).
+ * 예: `PR 1 · CI ✓3 …1`, `PR 2 · CI ✓3 ✕1`, `PR 0`, `CI ✕2`.
+ */
+fun formatGhStatus(gh: GhStatus?): String? {
+    if (gh == null || !gh.hasAnyValue) return null
+    val parts = mutableListOf<String>()
+    gh.openPrs?.let { parts.add("PR $it") }
+    formatCiSummary(gh.ciOk, gh.ciFail, gh.ciPending)?.let { parts.add(it) }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
+/** 신문 상태 색조 — 발행 완료는 에메랄드, PR 열림(머지 대기)은 앰버, 나머지는 차분한 중성·흐림. */
+fun newsStatusTone(news: NewsStatus?): StatusTone = when (news?.state) {
+    NewsState.PUBLISHED -> StatusTone.OK
+    NewsState.PR_OPEN -> StatusTone.WARN
+    NewsState.DRAFT -> StatusTone.NEUTRAL
+    NewsState.PENDING, NewsState.UNKNOWN, null -> StatusTone.MUTED
+}
+
+/** GitHub 상태 색조 — CI 실패가 있으면 앰버, 성공만 있으면 에메랄드, 아니면 중성·흐림. */
+fun ghStatusTone(gh: GhStatus?): StatusTone {
+    if (gh == null || !gh.hasAnyValue) return StatusTone.MUTED
+    if ((gh.ciFail ?: 0) > 0) return StatusTone.WARN
+    if ((gh.ciOk ?: 0) > 0) return StatusTone.OK
+    return StatusTone.NEUTRAL
+}
+
+/** 위젯 요약 라인 내용 — 값이 null 인 쪽은 문구도 null 이고 위젯에서 GONE 된다. */
+data class WidgetStatusModel(
+    val news: String? = null,
+    val gh: String? = null,
+    val newsTone: StatusTone = StatusTone.MUTED,
+    val ghTone: StatusTone = StatusTone.MUTED,
+) {
+    val isEmpty: Boolean get() = news == null && gh == null
+}
+
+/** payload 의 선택 필드(news_status · gh_status)를 위젯 요약 라인 모델로 만든다. */
+fun buildWidgetStatusModel(payload: MetricsPayload?): WidgetStatusModel = WidgetStatusModel(
+    news = formatNewsStatus(payload?.newsStatus),
+    gh = formatGhStatus(payload?.ghStatus),
+    newsTone = newsStatusTone(payload?.newsStatus),
+    ghTone = ghStatusTone(payload?.ghStatus),
+)
 
 /** epoch ms → KST `HH:mm`. 0 이하이거나 해석 불가면 null. */
 fun formatHourMinute(epochMs: Long?): String? {

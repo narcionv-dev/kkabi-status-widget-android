@@ -202,6 +202,13 @@ class MainActivity : Activity() {
             .append(" · groq ").append(onOff(payload.ai.groq))
             .append(" · openrouter ").append(onOff(payload.ai.openrouter)).append('\n')
 
+        payload.newsStatus?.let { news ->
+            sb.append("신문     ").append(formatNewsStatus(news) ?: "—").append('\n')
+        }
+        payload.ghStatus?.let { gh ->
+            sb.append("GitHub   ").append(formatGhStatus(gh) ?: "—").append('\n')
+        }
+
         sb.append("플래그   ").append(if (payload.flags.isEmpty()) "—" else "${payload.flags.size}개").append('\n')
 
         val slot = currentSlot(now)
