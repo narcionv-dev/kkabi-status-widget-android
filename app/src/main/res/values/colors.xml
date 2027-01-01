@@ -1,29 +1,32 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#0E1116</color>
-    <color name="surface">#161B22</color>
-    <color name="surface_border">#30363D</color>
-    <color name="text_primary">#E6EDF3</color>
-    <color name="text_secondary">#8B949E</color>
-    <color name="text_hint">#6E7681</color>
-    <color name="accent">#4F8EF7</color>
+    <!-- 설정 화면 · 위젯 공통 다크 토큰 (One UI 다크 벤토 그리드) -->
+    <color name="bg">#0F141A</color>
+    <color name="surface">#1A222C</color>
+    <color name="surface_border">#2A3542</color>
+    <color name="text_primary">#F2F6FA</color>
+    <color name="text_secondary">#C9D4E0</color>
+    <color name="text_hint">#95A5B5</color>
+    <color name="accent">#34D399</color>
 
-    <!-- 4×2 다크 카드 위젯 (S26 Ultra 감성) -->
-    <color name="widget_surface">#10151F</color>
-    <color name="widget_border">#223047</color>
-    <color name="widget_text_primary">#E6EDF3</color>
-    <color name="widget_text_secondary">#9FB0C6</color>
-    <color name="widget_text_muted">#7386A0</color>
-    <color name="widget_accent">#4F8EF7</color>
-    <color name="widget_slot_bg">#1A2333</color>
-    <color name="widget_slot_border">#2A3A52</color>
-    <color name="widget_slot_text">#9FB3D1</color>
-    <color name="widget_refresh_bg">#182233</color>
-    <color name="widget_refresh_border">#2A3B55</color>
-    <color name="widget_dot_online">#22C55E</color>
-    <color name="widget_dot_stale">#F59E0B</color>
-    <color name="widget_dot_offline">#EF4444</color>
-    <color name="widget_ok">#4ADE80</color>
+    <!-- 위젯 팔레트: 바탕 #0F141A / 칩 #1A222C, 단색 포인트 온라인 초록 · 경고 노랑 -->
+    <color name="widget_surface">#0F141A</color>
+    <color name="widget_chip">#1A222C</color>
+    <color name="widget_chip_border">#2A3542</color>
+    <color name="widget_border">#24303C</color>
+    <color name="widget_text_primary">#F2F6FA</color>
+    <color name="widget_text_secondary">#C9D4E0</color>
+    <color name="widget_text_muted">#9FAEBD</color>
+    <color name="widget_accent">#34D399</color>
     <color name="widget_warn">#FBBF24</color>
-    <color name="widget_err">#F87171</color>
+    <color name="widget_tag_text">#08120E</color>
+    <color name="widget_slot_bg">#1A222C</color>
+    <color name="widget_slot_border">#2E3A48</color>
+    <color name="widget_slot_text">#C9D4E0</color>
+    <color name="widget_refresh_bg">#1A222C</color>
+    <color name="widget_refresh_border">#2E3A48</color>
+    <color name="widget_dot_online">#34D399</color>
+    <color name="widget_dot_stale">#FBBF24</color>
+    <color name="widget_dot_offline">#FBBF24</color>
+    <color name="widget_ok">#34D399</color>
+    <color name="widget_err">#FBBF24</color>
 </resources>

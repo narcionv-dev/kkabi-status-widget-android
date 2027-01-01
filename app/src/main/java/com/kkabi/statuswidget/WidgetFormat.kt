@@ -8,6 +8,15 @@ import kotlin.math.floor
 /** 위젯에 값이 없을 때 보여 주는 자리표시자. */
 const val WIDGET_EMPTY_VALUE: String = "—"
 
+/** 위젯 하단 티커에 표시하는 실시간 뉴스 최대 줄 수. */
+const val MAX_WIDGET_NEWS_ITEMS: Int = 5
+
+/** S21 `status_metrics`가 뉴스 헤드라인 5개를 잇는 구분자(` · `). */
+private val NEWS_SEPARATOR = Regex("\\s+·\\s+")
+
+/** 숫자(큰 글씨)와 단위(작은 글씨)를 나눠 그리기 위한 표시 조각. */
+data class MetricParts(val value: String, val unit: String = "")
+
 /**
  * 위젯 표시용 순수 포맷 함수 모음 — Android 의존성이 없어 JVM 단위 테스트로 검증한다.
  * 값이 없거나 이상하면 예외 대신 [WIDGET_EMPTY_VALUE] 를 돌려준다.
@@ -18,27 +27,41 @@ fun formatBatteryValue(device: DeviceMetrics?): String {
     return if (device.charging == true) "$text⚡" else text
 }
 
+/** 배터리 값이 실제로 있을 때만 true — null이면 위젯에서 배터리 칩을 숨긴다. */
+fun hasBatteryValue(device: DeviceMetrics?): Boolean =
+    device?.batteryPct?.let { it.isFinite() && it >= 0.0 } == true
+
 /** 메모리(RSS) — 100MB 미만은 소수 한 자리, 그 이상은 정수 MB로 짧게. */
-fun formatMemoryValue(rssMb: Double?): String {
-    if (rssMb == null || !rssMb.isFinite() || rssMb < 0.0) return WIDGET_EMPTY_VALUE
-    return if (rssMb >= 100.0) {
-        String.format(Locale.US, "%.0fMB", rssMb)
+fun formatMemoryParts(rssMb: Double?): MetricParts? {
+    if (rssMb == null || !rssMb.isFinite() || rssMb < 0.0) return null
+    val number = if (rssMb >= 100.0) {
+        String.format(Locale.US, "%.0f", rssMb)
     } else {
-        String.format(Locale.US, "%.1fMB", rssMb)
+        String.format(Locale.US, "%.1f", rssMb)
     }
+    return MetricParts(number, "MB")
 }
 
+fun formatMemoryValue(rssMb: Double?): String =
+    formatMemoryParts(rssMb)?.let { it.value + it.unit } ?: WIDGET_EMPTY_VALUE
+
 /** 디스크 여유 — 1GB 이상은 GB(100GB 미만 소수 한 자리), 그 미만은 정수 MB. */
-fun formatDiskValue(diskFreeMb: Double?): String {
-    if (diskFreeMb == null || !diskFreeMb.isFinite() || diskFreeMb < 0.0) return WIDGET_EMPTY_VALUE
-    if (diskFreeMb < 1024.0) return String.format(Locale.US, "%.0fMB", diskFreeMb)
-    val gb = diskFreeMb / 1024.0
-    return if (gb >= 100.0) {
-        String.format(Locale.US, "%.0fGB", gb)
-    } else {
-        String.format(Locale.US, "%.1fGB", gb)
+fun formatDiskParts(diskFreeMb: Double?): MetricParts? {
+    if (diskFreeMb == null || !diskFreeMb.isFinite() || diskFreeMb < 0.0) return null
+    if (diskFreeMb < 1024.0) {
+        return MetricParts(String.format(Locale.US, "%.0f", diskFreeMb), "MB")
     }
+    val gb = diskFreeMb / 1024.0
+    val number = if (gb >= 100.0) {
+        String.format(Locale.US, "%.0f", gb)
+    } else {
+        String.format(Locale.US, "%.1f", gb)
+    }
+    return MetricParts(number, "GB")
 }
+
+fun formatDiskValue(diskFreeMb: Double?): String =
+    formatDiskParts(diskFreeMb)?.let { it.value + it.unit } ?: WIDGET_EMPTY_VALUE
 
 /** 큐 건수 — `열림/진행/실패` 순서. */
 fun formatQueueValue(queue: QueueCounts?): String {
@@ -46,28 +69,150 @@ fun formatQueueValue(queue: QueueCounts?): String {
     return "${queue.open}/${queue.running}/${queue.failed}"
 }
 
-/** AI 키 상태 — `ON` / `OFF`. */
+/**
+ * AI 키 상태 — 벤토 칩에 들어갈 간결한 토큰.
+ * 예: Gemini+OpenRouter `G·OR`, Gemini+Groq+OpenRouter `G·GR·OR`.
+ * 설정 안 됨이면 `OFF`, 켜져 있지만 제공자 정보가 없으면 `ON`.
+ */
 fun formatAiKeyValue(ai: AiSummary?): String {
     if (ai == null) return WIDGET_EMPTY_VALUE
-    return if (ai.configured) "ON" else "OFF"
+    if (!ai.configured) return "OFF"
+    val tokens = mutableListOf<String>()
+    when (val provider = ai.provider?.trim()?.lowercase(Locale.US).orEmpty()) {
+        "gemini" -> tokens.add("G")
+        "groq" -> tokens.add("GR")
+        "openrouter" -> tokens.add("OR")
+        "" -> Unit
+        else -> tokens.add(provider.uppercase(Locale.US).take(4))
+    }
+    if (ai.groq) tokens.add("GR")
+    if (ai.openrouter) tokens.add("OR")
+    val unique = tokens.distinct()
+    return if (unique.isEmpty()) "ON" else unique.joinToString("·")
+}
+
+// --------------------------------------------------------------------------- 뉴스 · 휴무일정 티커
+
+/**
+ * `ticker.<slot>.news` 한 줄 문자열을 ` · ` 구분자로 분리해 앞의 [maxNews]개 헤드라인만 돌려준다.
+ * 헤드라인 안의 붙임표(`전남·광주`처럼 공백 없는 `·`)는 구분자로 보지 않는다.
+ */
+fun splitNewsItems(news: String, maxNews: Int = MAX_WIDGET_NEWS_ITEMS): List<String> {
+    if (maxNews <= 0) return emptyList()
+    val text = news.replace('\u00A0', ' ').trim()
+    if (text.isEmpty()) return emptyList()
+    return text.split(NEWS_SEPARATOR)
+        .map { it.trim() }
+        .filter { item -> item.isNotEmpty() && item.any { ch -> ch != '·' && !ch.isWhitespace() } }
+        .take(maxNews)
+}
+
+/** 휴무일정은 1줄만 — 첫 번째 비지 않은 줄을 공백 정리해 돌려준다(없으면 빈 문자열). */
+fun normalizeScheduleLine(schedule: String): String =
+    schedule.lineSequence()
+        .map { it.trim().replace(Regex("\\s+"), " ") }
+        .firstOrNull { it.isNotEmpty() }
+        .orEmpty()
+
+/** 위젯 티커 카드에 그릴 내용 — 휴무일정 1줄(최상단 강조) + 뉴스 최대 5줄. */
+data class WidgetTickerContent(
+    val schedule: String = "",
+    val news: List<String> = emptyList(),
+) {
+    val isEmpty: Boolean get() = schedule.isEmpty() && news.isEmpty()
+}
+
+/** payload·슬롯에서 위젯 티커 내용을 만든다. payload가 없으면 빈 내용. */
+fun buildTickerContent(
+    payload: MetricsPayload?,
+    slot: TimeSlot,
+    maxNews: Int = MAX_WIDGET_NEWS_ITEMS,
+): WidgetTickerContent {
+    val slotData = payload?.tickerFor(slot) ?: return WidgetTickerContent()
+    return WidgetTickerContent(
+        schedule = normalizeScheduleLine(slotData.schedule),
+        news = splitNewsItems(slotData.news, maxNews),
+    )
 }
 
 /**
- * 지금 시간대의 ticker 를 위젯 한 줄용 요약으로 만든다.
- * `news → schedule → note` 최대 [maxLines]줄을 ` · ` 로 잇는다. 없으면 빈 문자열.
+ * 지금 시간대의 ticker 를 한 문자열로 요약한다(레거시·미리보기용).
+ * 휴무일정이 있으면 맨 앞에 두고, 뉴스는 최대 [maxLines]줄을 ` · ` 로 잇는다. 없으면 빈 문자열.
  */
 fun formatWidgetTicker(
     payload: MetricsPayload?,
     slot: TimeSlot,
-    maxLines: Int = 2,
-): String = payload
-    ?.let { data ->
-        tickerSummary(data, slot, maxLines)
-            .lineSequence()
-            .filter { it.isNotBlank() }
-            .joinToString(" · ")
+    maxLines: Int = MAX_WIDGET_NEWS_ITEMS,
+): String {
+    val content = buildTickerContent(payload, slot, maxNews = maxLines)
+    return (listOf(content.schedule).filter { it.isNotEmpty() } + content.news)
+        .joinToString(" · ")
+}
+
+/** 티커 카드에 뉴스·일정이 없을 때 대신 보여 줄 이름 붙은 상태. */
+enum class TickerPlaceholder {
+    NONE,
+    NO_NEWS,
+    NOT_CONFIGURED,
+    TAP_TO_REFRESH,
+    LOADING,
+    NO_DATA,
+}
+
+/**
+ * 위젯 하단 카드의 최종 상태.
+ * 오류([error])는 캐시 뉴스·일정과 분리된 별도 배지이며, 캐시가 있으면 뉴스·일정을 절대 덮지 않는다.
+ */
+data class WidgetTickerModel(
+    val schedule: String = "",
+    val news: List<String> = emptyList(),
+    val placeholder: TickerPlaceholder = TickerPlaceholder.NONE,
+    val error: String? = null,
+    val refreshing: Boolean = false,
+) {
+    val hasSchedule: Boolean get() = schedule.isNotEmpty()
+    val hasNews: Boolean get() = news.isNotEmpty()
+    val showError: Boolean get() = error != null
+}
+
+/**
+ * 위젯 티커 카드 상태를 만든다.
+ * - 설정 전: 안내 상태만 (오류 배지 없음)
+ * - 캐시 payload 있음: 뉴스·일정은 캐시 그대로 + 오류는 하단 배지에만
+ * - 캐시 없음: 갱신 중/오류/탭 안내 상태 문구
+ */
+fun buildWidgetTickerModel(
+    payload: MetricsPayload?,
+    slot: TimeSlot,
+    configured: Boolean,
+    lastError: String?,
+    refreshing: Boolean = false,
+): WidgetTickerModel {
+    if (!configured) {
+        return WidgetTickerModel(placeholder = TickerPlaceholder.NOT_CONFIGURED)
     }
-    .orEmpty()
+    val error = lastError?.trim()?.takeIf { it.isNotEmpty() }
+    if (payload != null) {
+        val content = buildTickerContent(payload, slot)
+        return WidgetTickerModel(
+            schedule = content.schedule,
+            news = content.news,
+            placeholder = if (content.isEmpty) TickerPlaceholder.NO_NEWS else TickerPlaceholder.NONE,
+            error = error,
+            refreshing = refreshing,
+        )
+    }
+    val placeholder = when {
+        refreshing -> TickerPlaceholder.LOADING
+        error != null -> TickerPlaceholder.NO_DATA
+        else -> TickerPlaceholder.TAP_TO_REFRESH
+    }
+    return WidgetTickerModel(
+        placeholder = placeholder,
+        error = error,
+        refreshing = refreshing,
+    )
+}
 
 /** epoch ms → KST `HH:mm`. 0 이하이거나 해석 불가면 null. */
 fun formatHourMinute(epochMs: Long?): String? {
@@ -77,6 +222,21 @@ fun formatHourMinute(epochMs: Long?): String? {
     } catch (_: Exception) {
         null
     }
+}
+
+/**
+ * 헤더의 갱신 시각 라벨.
+ * 갱신 중이면 [refreshingText], 아니면 payload 시각 → 마지막 성공 시각 순으로 `HH:mm`, 없으면 [WIDGET_EMPTY_VALUE].
+ */
+fun formatUpdatedLabel(
+    updatedAtEpochMs: Long?,
+    lastFetchedAt: Long,
+    refreshing: Boolean,
+    refreshingText: String,
+): String {
+    if (refreshing) return refreshingText
+    val stamp = formatHourMinute(updatedAtEpochMs) ?: formatHourMinute(lastFetchedAt)
+    return stamp ?: WIDGET_EMPTY_VALUE
 }
 
 private fun formatCompactNumber(value: Double): String =

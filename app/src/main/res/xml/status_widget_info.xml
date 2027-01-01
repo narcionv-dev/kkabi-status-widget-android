@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  기본 배치 4×2. 가로·세로 모두 리사이즈할 수 있어 사용자가 4×3으로 늘려
+  뉴스·일정 여백을 더 넓게 쓸 수 있다(최소 높이 110dp, 최소 너비 250dp).
+-->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"
     android:initialLayout="@layout/widget_status"
