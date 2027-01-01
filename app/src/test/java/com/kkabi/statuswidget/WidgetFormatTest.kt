@@ -238,4 +238,173 @@ class WidgetFormatTest {
         )
         assertEquals("—", formatUpdatedLabel(null, 0L, refreshing = false, refreshingText = "갱신 중…"))
     }
+
+    // ---- v0.2.3: news_status · gh_status 상태 요약 라인 -----------------------
+
+    @Test
+    fun formatsNewsStatusForEveryState() {
+        assertNull(formatNewsStatus(null))
+        // 계약 샘플과 같은 값 — 발행 완료(2027-01-01, 제366호).
+        assertEquals(
+            "신문 ✓ 1/1 · 366호",
+            formatNewsStatus(NewsStatus("2027-01-01", 366, NewsState.PUBLISHED, 104)),
+        )
+        assertEquals("신문 ✓ 1/1", formatNewsStatus(NewsStatus("2027-01-01", null, NewsState.PUBLISHED, null)))
+        assertEquals("신문 ✓", formatNewsStatus(NewsStatus(state = NewsState.PUBLISHED)))
+        assertEquals("신문 PR 열림 #9", formatNewsStatus(NewsStatus("2027-01-01", 366, NewsState.PR_OPEN, 9)))
+        assertEquals("신문 PR 열림", formatNewsStatus(NewsStatus(state = NewsState.PR_OPEN)))
+        assertEquals("신문 초안 366호", formatNewsStatus(NewsStatus("2027-01-01", 366, NewsState.DRAFT, null)))
+        assertEquals("신문 초안", formatNewsStatus(NewsStatus(state = NewsState.DRAFT)))
+        assertEquals("신문 대기 1/1", formatNewsStatus(NewsStatus("2027-01-01", null, NewsState.PENDING, null)))
+        assertEquals("신문 대기", formatNewsStatus(NewsStatus(state = NewsState.PENDING)))
+        assertEquals("신문 미확인", formatNewsStatus(NewsStatus("2027-01-01", null, NewsState.UNKNOWN, null)))
+        // 날짜 형식이 어긋나면 날짜만 조용히 생략한다.
+        assertEquals("신문 ✓ 366호", formatNewsStatus(NewsStatus("2027-1-1", 366, NewsState.PUBLISHED, null)))
+        assertNull(formatShortDateLabel(null))
+        assertNull(formatShortDateLabel("2027-13-01"))
+        assertEquals("1/1", formatShortDateLabel("2027-01-01"))
+        assertEquals("12/31", formatShortDateLabel("2027-12-31"))
+    }
+
+    @Test
+    fun formatsGhStatusSummary() {
+        assertNull(formatGhStatus(null))
+        assertNull(formatGhStatus(GhStatus())) // 값이 전부 null 이면 숨김
+        // 계약 샘플: open_prs 1 · ci_ok 3 · ci_fail 0 · ci_pending 1 → 0 은 생략.
+        assertEquals("PR 1 · CI ✓3 …1", formatGhStatus(GhStatus(openPrs = 1, ciOk = 3, ciFail = 0, ciPending = 1)))
+        assertEquals("PR 2 · CI ✓3 ✕1 …1", formatGhStatus(GhStatus(openPrs = 2, ciOk = 3, ciFail = 1, ciPending = 1)))
+        assertEquals("CI ✕2", formatGhStatus(GhStatus(ciOk = 0, ciFail = 2, ciPending = 0)))
+        assertEquals("PR 0", formatGhStatus(GhStatus(openPrs = 0)))
+        assertEquals("CI —", formatGhStatus(GhStatus(ciOk = 0, ciFail = 0, ciPending = 0)))
+        assertNull(formatCiSummary(null, null, null))
+        assertEquals("CI ✓4", formatCiSummary(4, null, null))
+    }
+
+    @Test
+    fun statusTonesMapToWidgetPalette() {
+        assertEquals(StatusTone.OK, newsStatusTone(NewsStatus(state = NewsState.PUBLISHED)))
+        assertEquals(StatusTone.WARN, newsStatusTone(NewsStatus(state = NewsState.PR_OPEN)))
+        assertEquals(StatusTone.NEUTRAL, newsStatusTone(NewsStatus(state = NewsState.DRAFT)))
+        assertEquals(StatusTone.MUTED, newsStatusTone(NewsStatus(state = NewsState.PENDING)))
+        assertEquals(StatusTone.MUTED, newsStatusTone(NewsStatus(state = NewsState.UNKNOWN)))
+        assertEquals(StatusTone.MUTED, newsStatusTone(null))
+
+        assertEquals(StatusTone.WARN, ghStatusTone(GhStatus(openPrs = 1, ciOk = 3, ciFail = 1)))
+        assertEquals(StatusTone.OK, ghStatusTone(GhStatus(openPrs = 1, ciOk = 3, ciFail = 0)))
+        assertEquals(StatusTone.NEUTRAL, ghStatusTone(GhStatus(openPrs = 2)))
+        assertEquals(StatusTone.MUTED, ghStatusTone(GhStatus()))
+        assertEquals(StatusTone.MUTED, ghStatusTone(null))
+    }
+
+    @Test
+    fun buildsStatusLineOnlyWhenOptionalFieldsExist() {
+        // 옛 8필드 payload — 요약 라인 전체가 숨김.
+        val legacy = parseMetrics(liveLikeJson)!!
+        val empty = buildWidgetStatusModel(legacy)
+        assertTrue(empty.isEmpty)
+        assertNull(empty.news)
+        assertNull(empty.gh)
+
+        // 새 선택 필드가 있는 payload.
+        val json = liveLikeJson.replaceFirst(
+            "\"ticker\"",
+            "\"news_status\":{\"date\":\"2027-01-01\",\"issue\":366,\"state\":\"published\",\"pr\":104}," +
+                "\"gh_status\":{\"open_prs\":1,\"ci_ok\":3,\"ci_fail\":0,\"ci_pending\":1},\"ticker\"",
+        )
+        val model = buildWidgetStatusModel(parseMetrics(json)!!)
+        assertFalse(model.isEmpty)
+        assertEquals("신문 ✓ 1/1 · 366호", model.news)
+        assertEquals("PR 1 · CI ✓3 …1", model.gh)
+        assertEquals(StatusTone.OK, model.newsTone)
+        assertEquals(StatusTone.OK, model.ghTone)
+        assertNull(buildWidgetStatusModel(null).news)
+        assertTrue(buildWidgetStatusModel(null).isEmpty)
+    }
+
+    // ---- v0.2.3: /dinner/ 한 줄 휴무표 줄바꿈 ---------------------------------
+
+    @Test
+    fun dinnerOneLineScheduleBreaksIntoReadableLines() {
+        val line = "오늘(1/1) 휴무 승연·가빈·현석·호년·형묵·도용 · 메모 신정 | 내일(1/2) 휴무 현석·호년·민주·춘옥·동희·종원"
+        assertEquals(
+            listOf(
+                "오늘(1/1) 휴무 승연·가빈·현석·호년·형묵·도용",
+                "메모 신정",
+                "내일(1/2) 휴무 현석·호년·민주·춘옥·동희·종원",
+            ),
+            normalizeScheduleLines(line),
+        )
+        // 이름 안의 붙임표(승연·가빈)는 쪼개지 않는다.
+        assertEquals("오늘(1/1) 휴무 승연·가빈·현석·호년·형묵·도용", normalizeScheduleLine(line))
+    }
+
+    @Test
+    fun dinnerScheduleBreaksEveryMiddleDotItem() {
+        val line = "오늘(1/1) 휴무 승연·가빈 · 현석 경영자회의 · 민균 반차 · 메모 신정 | 내일(1/2) 전원 출근"
+        assertEquals(
+            listOf(
+                "오늘(1/1) 휴무 승연·가빈",
+                "현석 경영자회의",
+                "민균 반차",
+                "메모 신정",
+                "내일(1/2) 전원 출근",
+            ),
+            normalizeScheduleLines(line),
+        )
+
+        // 하루치만 있거나 `|` 없이 ` · ` 로만 이어진 경우도 읽기 좋게 나눈다.
+        assertEquals(listOf("오늘(1/1) 전원 출근"), normalizeScheduleLines("오늘(1/1) 전원 출근"))
+        assertEquals(
+            listOf("오늘 휴무: 홍길동", "내일 휴무: 김철수"),
+            normalizeScheduleLines("오늘 휴무: 홍길동 · 내일 휴무: 김철수"),
+        )
+        // 항목 앞뒤 공백이 여러 칸이거나 `|` 앞뒤가 붙어도 같은 규칙.
+        assertEquals(
+            listOf("오늘(1/1) 휴무 A", "메모 B", "내일(1/2) 휴무 C"),
+            normalizeScheduleLines("오늘(1/1) 휴무 A  ·  메모 B|내일(1/2) 휴무 C"),
+        )
+    }
+
+    @Test
+    fun dinnerScheduleStaysWithinSixLinesAndKeepsLegacyNewlines() {
+        val many = "오늘(1/1) " + (1..8).joinToString(" · ") { "항목 $it" }
+        assertEquals(6, normalizeScheduleLines(many).size)
+        assertEquals("오늘(1/1) 항목 1", normalizeScheduleLines(many).first())
+
+        // 기존 수동 schedule_file(줄바꿈) 형식은 그대로 — 한 줄 안의 ` · ` 를 함부로 쪼개지 않는다.
+        assertEquals(
+            listOf("오늘 휴무: 승연·가빈", "내일 휴무: 현석"),
+            normalizeScheduleLines("  오늘 휴무: 승연·가빈  \n내일 휴무: 현석"),
+        )
+        assertEquals(
+            listOf("09:00 매장 · 18:00 퇴근", "우산 챙기기"),
+            normalizeScheduleLines("09:00 매장 · 18:00 퇴근\n우산 챙기기"),
+        )
+    }
+
+    @Test
+    fun widgetScheduleCardUsesBrokenDinnerLinesFromPayload() {
+        val payload = MetricsPayload(
+            ticker = mapOf(
+                "morning" to TickerSlot(
+                    schedule = "오늘(1/1) 휴무 승연·가빈·현석·호년·형묵·도용 · 메모 신정 | 내일(1/2) 휴무 현석·호년·민주·춘옥·동희·종원",
+                ),
+            ),
+        )
+        val content = buildTickerContent(payload, TimeSlot.MORNING)
+        assertEquals(
+            listOf(
+                "오늘(1/1) 휴무 승연·가빈·현석·호년·형묵·도용",
+                "메모 신정",
+                "내일(1/2) 휴무 현석·호년·민주·춘옥·동희·종원",
+            ),
+            content.scheduleLines,
+        )
+        // provider 가 TextView 에 넣는 모양 — 줄바꿈으로 이어 붙인다.
+        assertEquals(
+            "오늘(1/1) 휴무 승연·가빈·현석·호년·형묵·도용\n메모 신정\n내일(1/2) 휴무 현석·호년·민주·춘옥·동희·종원",
+            content.scheduleLines.joinToString("\n"),
+        )
+        assertEquals("오늘(1/1) 휴무 승연·가빈·현석·호년·형묵·도용", content.schedule)
+    }
 }

@@ -1,10 +1,11 @@
 package com.kkabi.statuswidget
 
 /**
- * `GET /metrics` 응답 모델 — kkabi-remote-web `main` ad22243 (PR #96)의
+ * `GET /metrics` 응답 모델 — kkabi-remote-web `main` d616de7 (PR #105)의
  * `worker/src/metrics.ts` / `tools/s21-worker/modules/status_metrics.py` 계약 그대로.
  *
  * 최상위 8필드 고정: updated_at · slot · device · worker · queue · flags · ai · ticker.
+ * 선택 2필드(하위 호환·null/생략 가능): news_status(주니어 신문 발행 상태) · gh_status(열린 PR·CI 요약).
  * 하위 값은 null 일 수 있으므로(배터리 미지원 등) 모든 필드를 방어적으로 기본값 처리한다.
  */
 data class DeviceMetrics(
@@ -52,6 +53,44 @@ data class TickerSlot(
     }
 }
 
+/**
+ * 주니어 신문 오늘 발행 상태 — Worker `news_status.state` 허용값과 1:1.
+ * published(발행) · pr_open(PR 열림) · draft(초안/dry-run) · pending(아직 없음) · unknown(확인 불가).
+ */
+enum class NewsState(val key: String) {
+    PUBLISHED("published"),
+    PR_OPEN("pr_open"),
+    DRAFT("draft"),
+    PENDING("pending"),
+    UNKNOWN("unknown");
+
+    companion object {
+        /** 계약 밖 문자열·누락도 [UNKNOWN] 으로 조용히 흡수한다. */
+        fun fromKey(key: String?): NewsState =
+            entries.firstOrNull { it.key == key?.trim()?.lowercase() } ?: UNKNOWN
+    }
+}
+
+/** 주니어 신문 발행 상태(선택 모듈) — Worker `metrics.ts` `MetricsNewsStatus` 와 같은 필드. */
+data class NewsStatus(
+    val date: String? = null,
+    val issue: Int? = null,
+    val state: NewsState = NewsState.UNKNOWN,
+    val pr: Int? = null,
+)
+
+/** 열린 PR · 최근 CI 결론 요약(선택 모듈) — Worker `metrics.ts` `MetricsGhStatus` 와 같은 필드. */
+data class GhStatus(
+    val openPrs: Int? = null,
+    val ciOk: Int? = null,
+    val ciFail: Int? = null,
+    val ciPending: Int? = null,
+) {
+    /** 보여 줄 값이 하나라도 있는지 — 모두 null 이면 위젯에서 숨긴다. */
+    val hasAnyValue: Boolean
+        get() = openPrs != null || ciOk != null || ciFail != null || ciPending != null
+}
+
 data class MetricsPayload(
     val updatedAt: String = "",
     val updatedAtEpochMs: Long? = null,
@@ -62,6 +101,8 @@ data class MetricsPayload(
     val flags: Map<String, FlagValue> = emptyMap(),
     val ai: AiSummary = AiSummary(),
     val ticker: Map<String, TickerSlot> = emptyMap(),
+    val newsStatus: NewsStatus? = null,
+    val ghStatus: GhStatus? = null,
 ) {
     /** 지정 슬롯의 문구 — 없으면 빈 [TickerSlot]. */
     fun tickerFor(slot: TimeSlot): TickerSlot = ticker[slot.key] ?: TickerSlot.EMPTY

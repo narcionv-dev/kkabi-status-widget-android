@@ -1,6 +1,7 @@
 package com.kkabi.statuswidget
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -165,5 +166,139 @@ class MetricsParserTest {
         assertNull(normalizeMetricsUrl("   "))
         assertNull(normalizeMetricsUrl("ftp://example.com"))
         assertNull(normalizeMetricsUrl("https://"))
+    }
+
+    // ---- v0.2.3 선택 필드 news_status · gh_status ----------------------------
+
+    /** 8필드 최소 payload 에 선택 필드를 마지막 두 자리로만 붙여 만든다. */
+    private fun jsonWithStatus(news: String? = null, gh: String? = null): String = buildString {
+        append("{\"updated_at\":\"2027-01-01T09:20:30+09:00\",\"slot\":\"morning\",\"device\":{},\"worker\":{},")
+        append("\"queue\":{},\"flags\":{},\"ai\":{},\"ticker\":{}")
+        if (news != null) append(",\"news_status\":$news")
+        if (gh != null) append(",\"gh_status\":$gh")
+        append("}")
+    }
+
+    @Test
+    fun parsesOptionalNewsAndGhStatus() {
+        // Worker 테스트의 sampleNewsStatus() · sampleGhStatus() 와 같은 값.
+        val json = jsonWithStatus(
+            news = """{"date":"2027-01-01","issue":366,"state":"published","pr":104}""",
+            gh = """{"open_prs":1,"ci_ok":3,"ci_fail":0,"ci_pending":1}""",
+        )
+        val payload = parseMetrics(json)!!
+        assertEquals(NewsStatus("2027-01-01", 366, NewsState.PUBLISHED, 104), payload.newsStatus)
+        assertEquals(GhStatus(openPrs = 1, ciOk = 3, ciFail = 0, ciPending = 1), payload.ghStatus)
+    }
+
+    @Test
+    fun optionalStatusFieldsAreBackwardCompatibleWithEightFieldPayload() {
+        // 옛 서버: 두 필드가 아예 없어도 그대로 파싱되고 null 로 남는다.
+        val legacy = parseMetrics(sampleJson)!!
+        assertNull(legacy.newsStatus)
+        assertNull(legacy.ghStatus)
+
+        // 명시적 null(Worker 가 null 을 저장한 경우)도 같다.
+        val explicitNull = parseMetrics(jsonWithStatus(news = "null", gh = "null"))!!
+        assertNull(explicitNull.newsStatus)
+        assertNull(explicitNull.ghStatus)
+
+        // 배열·문자열 같은 잘못된 타입도 예외 없이 null.
+        val wrongTypes = parseMetrics(jsonWithStatus(news = "\"published\"", gh = "[]"))!!
+        assertNull(wrongTypes.newsStatus)
+        assertNull(wrongTypes.ghStatus)
+
+        // 한쪽만 있어도 다른 쪽은 null.
+        val onlyNews = parseMetrics(
+            jsonWithStatus(news = """{"date":null,"issue":null,"state":"pending","pr":null}"""),
+        )!!
+        assertEquals(NewsStatus(null, null, NewsState.PENDING, null), onlyNews.newsStatus)
+        assertNull(onlyNews.ghStatus)
+    }
+
+    @Test
+    fun parsesEveryNewsStateAndFallsBackToUnknown() {
+        val states = mapOf(
+            "published" to NewsState.PUBLISHED,
+            "pr_open" to NewsState.PR_OPEN,
+            "draft" to NewsState.DRAFT,
+            "pending" to NewsState.PENDING,
+            "unknown" to NewsState.UNKNOWN,
+        )
+        for ((key, expected) in states) {
+            val news = parseMetrics(
+                jsonWithStatus(news = """{"date":"2027-01-01","issue":366,"state":"$key","pr":9}"""),
+            )!!.newsStatus!!
+            assertEquals(expected, news.state)
+            assertEquals("2027-01-01", news.date)
+            assertEquals(366, news.issue ?: -1)
+            assertEquals(9, news.pr ?: -1)
+        }
+        // 계약 밖 state·누락·null·다른 타입은 UNKNOWN 으로 흡수한다.
+        assertEquals(
+            NewsState.UNKNOWN,
+            parseMetrics(jsonWithStatus(news = """{"state":"weird"}"""))!!.newsStatus!!.state,
+        )
+        assertEquals(NewsState.UNKNOWN, parseMetrics(jsonWithStatus(news = "{}"))!!.newsStatus!!.state)
+        assertEquals(
+            NewsState.UNKNOWN,
+            parseMetrics(jsonWithStatus(news = """{"state":null}"""))!!.newsStatus!!.state,
+        )
+        assertEquals(
+            NewsState.UNKNOWN,
+            parseMetrics(jsonWithStatus(news = """{"state":1}"""))!!.newsStatus!!.state,
+        )
+    }
+
+    @Test
+    fun newsStatusDropsOutOfRangeOrMalformedValues() {
+        val news = parseMetrics(
+            jsonWithStatus(news = """{"date":"2027-1-1","issue":-1,"state":"published","pr":0}"""),
+        )!!.newsStatus!!
+        assertNull(news.date)
+        assertNull(news.issue)
+        assertNull(news.pr)
+        assertEquals(NewsState.PUBLISHED, news.state)
+
+        val fractional = parseMetrics(
+            jsonWithStatus(news = """{"date":"2027-01-01","issue":1.5,"state":"draft","pr":"12"}"""),
+        )!!.newsStatus!!
+        assertNull(fractional.issue)
+        // 숫자 문자열은 계약 밖이지만 방어적으로 정수로 읽는다.
+        assertEquals(12, fractional.pr ?: -1)
+
+        val tooBig = parseMetrics(
+            jsonWithStatus(news = """{"date":"2027-01-01","issue":100000,"state":"published","pr":1000000}"""),
+        )!!.newsStatus!!
+        assertNull(tooBig.issue)
+        assertNull(tooBig.pr)
+    }
+
+    @Test
+    fun parsesGhStatusValuesAndNulls() {
+        val full = parseMetrics(
+            jsonWithStatus(gh = """{"open_prs":2,"ci_ok":3,"ci_fail":1,"ci_pending":0}"""),
+        )!!.ghStatus!!
+        assertEquals(GhStatus(openPrs = 2, ciOk = 3, ciFail = 1, ciPending = 0), full)
+        assertTrue(full.hasAnyValue)
+
+        // 일부 조회 실패 — 실패한 쪽만 null 로 온다.
+        val partial = parseMetrics(
+            jsonWithStatus(gh = """{"open_prs":null,"ci_ok":4,"ci_fail":0,"ci_pending":null}"""),
+        )!!.ghStatus!!
+        assertEquals(GhStatus(openPrs = null, ciOk = 4, ciFail = 0, ciPending = null), partial)
+
+        // Worker 계약상 전부 null 인 객체도 객체 자체는 유지한다(표시 여부는 formatGhStatus 가 정한다).
+        val allNull = parseMetrics(
+            jsonWithStatus(gh = """{"open_prs":null,"ci_ok":null,"ci_fail":null,"ci_pending":null}"""),
+        )!!.ghStatus!!
+        assertEquals(GhStatus(), allNull)
+        assertFalse(allNull.hasAnyValue)
+
+        // 범위 밖·비정수·다른 타입은 필드별 null.
+        val weird = parseMetrics(
+            jsonWithStatus(gh = """{"open_prs":-1,"ci_ok":1001,"ci_fail":1.5,"ci_pending":"x"}"""),
+        )!!.ghStatus!!
+        assertEquals(GhStatus(), weird)
     }
 }

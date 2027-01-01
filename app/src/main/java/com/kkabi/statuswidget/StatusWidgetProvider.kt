@@ -17,6 +17,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - 캐시된 `GET /metrics` 결과(SharedPreferences)를 [RemoteViews] 로 즉시 그린다.
  * - 상단 헤더: 상태 점(ONLINE/STALE/OFFLINE) · `S21 상태` · KST 슬롯 배지 · 갱신 시각 `HH:mm` · 새로고침(터치 40dp).
  * - 중단 벤토 칩: 메모리(RSS) · 디스크 여유 · 큐 · AI 키, 배터리는 값이 있을 때만 표시.
+ * - 상태 요약 라인(v0.2.3): 주니어 신문 발행 상태(news_status) · GitHub 열린 PR/CI(gh_status).
+ *   선택 필드라 값이 null 이면 각각(둘 다 없으면 행 전체) GONE 으로 숨긴다.
  * - 하단 2단 카드: 왼쪽 실시간 뉴스 최대 5줄 · 오른쪽 `휴무 · 일정`(최대 6줄, 없으면 흐린 자리표시 문구로 항상 표시).
  * - 오류가 나도 캐시된 뉴스·일정은 절대 덮지 않고, 오류는 하단 좌측 작은 경고 배지에만 띄운다.
  * - 수동 새로고침·주기 갱신은 `goAsync()` + 백그라운드 스레드로 네트워크를 처리해 ANR 없이 갱신한다.
@@ -190,6 +192,35 @@ class StatusWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_chip_battery, View.GONE)
             }
 
+            // ---- 상태 요약 라인: 주니어 신문 · GitHub PR/CI ----------------------
+            // 선택 필드(news_status · gh_status)가 없거나 null 이면 깔끔하게 숨긴다(GONE).
+            val statusModel = buildWidgetStatusModel(payload)
+            if (statusModel.isEmpty) {
+                views.setViewVisibility(R.id.widget_status_strip, View.GONE)
+            } else {
+                views.setViewVisibility(R.id.widget_status_strip, View.VISIBLE)
+                if (statusModel.news != null) {
+                    views.setViewVisibility(R.id.widget_news_status, View.VISIBLE)
+                    views.setTextViewText(R.id.widget_news_status, statusModel.news)
+                    views.setTextColor(
+                        R.id.widget_news_status,
+                        appContext.getColor(statusToneColor(statusModel.newsTone)),
+                    )
+                } else {
+                    views.setViewVisibility(R.id.widget_news_status, View.GONE)
+                }
+                if (statusModel.gh != null) {
+                    views.setViewVisibility(R.id.widget_gh_status, View.VISIBLE)
+                    views.setTextViewText(R.id.widget_gh_status, statusModel.gh)
+                    views.setTextColor(
+                        R.id.widget_gh_status,
+                        appContext.getColor(statusToneColor(statusModel.ghTone)),
+                    )
+                } else {
+                    views.setViewVisibility(R.id.widget_gh_status, View.GONE)
+                }
+            }
+
             // ---- 하단 뉴스 · 휴무일정 티커 카드 --------------------------------
             val ticker = buildWidgetTickerModel(
                 payload = payload,
@@ -279,6 +310,13 @@ class StatusWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.widget_updated, appContext.getColor(updatedColor))
 
             return views
+        }
+
+        private fun statusToneColor(tone: StatusTone): Int = when (tone) {
+            StatusTone.OK -> R.color.widget_accent
+            StatusTone.WARN -> R.color.widget_warn
+            StatusTone.NEUTRAL -> R.color.widget_text_secondary
+            StatusTone.MUTED -> R.color.widget_text_muted
         }
 
         private fun mainPendingIntent(context: Context): PendingIntent {
