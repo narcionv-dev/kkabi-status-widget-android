@@ -213,7 +213,7 @@ class MainActivity : Activity() {
             Thread({
                 val outcome: FetchOutcome? = if (metricsConfigured) {
                     try {
-                        repository.fetchBlocking()
+                        repository.fetchBlocking(manual = true)
                     } catch (_: Throwable) {
                         FetchOutcome.failure(FetchError.NETWORK, MetricsFetcher.MSG_NETWORK)
                     }

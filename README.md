@@ -40,7 +40,7 @@ S21(Termux) 상태와 시간대별 뉴스·일정 문구를 보여 준다. 순�
 - `app/src/main/java/com/kkabi/statuswidget/MetricsModels.kt` — payload·슬롯·상태·결과 모델
 - `MetricsParser.kt` — `org.json` 방어적 파싱, KST 슬롯 선택(`slotForHour`/`slotForEpochMillis`/`tickerSummary`), 상태 판정(`statusFor`), URL 정규화(`normalizeMetricsUrl`)
 - `MetricsRepository.kt` — `HttpURLConnection`(timeout 8초, `Bearer`), `MODE_PRIVATE` SharedPreferences(`base_url`·`read_token`·`last_json`·`last_fetched_at`·`last_error`), 한글 오류 메시지
-- `MetricsFetcher.kt` — 요청 1회 실행 + `UnknownHostException`·`SocketTimeoutException` 이면 1.5초(`1500ms`) 뒤 **정확히 1회** 재시도. HTTP 응답 코드(401·403·404·5xx)는 재시도하지 않는다. 2회 모두 실패하면 `일시적 DNS 지연 — 잠시 후 다시 시도하세요` / `연결 시간 초과 — 잠시 후 다시 시도하세요`
+- `MetricsFetcher.kt` — 요청 1회 실행 + `UnknownHostException`·`SocketTimeoutException` 이면 1.5초·3초 간격으로 **최대 2회** 재시도(총 3회, v0.2.7). HTTP 응답 코드(401·403·404·5xx)는 재시도하지 않는다. 모두 실패하면 `일시적 DNS 지연 — 잠시 후 다시 시도하세요` / `연결 시간 초과 — 잠시 후 다시 시도하세요`
 - `MainActivity.kt` — 다크 테마 설정·미리보기 화면(스크롤)
 - `UpdateConfirmActivity.kt` · `WidgetUpdateClient.kt` (v0.2.5) — 위젯 헤더 `↑` 버튼으로 `POST /widget/update-apply` 고정 명령 요청(확인창 후 1회, 선택 입력 `RELAY_TOKEN` 필요 · 60초 쿨다운)
 - `SubwayModels.kt` · `SubwayParser.kt` · `SubwayFetcher.kt` · `SubwayRepository.kt` (v0.2.6) — 서울 열린데이터광장 `realtimePosition`(실시간 열차 위치)로 출퇴근 지하철 한 줄 스트립
@@ -48,6 +48,8 @@ S21(Termux) 상태와 시간대별 뉴스·일정 문구를 보여 준다. 순�
   - 4호선 실제 정거장 순서로 승차역까지 `N전` 계산 + `trainSttus`(`0` 진입 · `1` 도착 · `2` 출발 · `3` 전역출발), 종착역 `statnTnm` 이 목적지까지 닿지 않는 열차는 제외
   - 위젯 한 줄 예: `🚇 창동→명동 · 노원 출발(1전) · 상계(2전)` · 키가 비면 `🚇 지하철: 설정에서 서울 API 키 입력`(네트워크 호출 없음)
   - API 키는 설정 화면 `textPassword` 입력 → `MODE_PRIVATE` SharedPreferences, DNS/타임아웃 1회 재시도, 실패 시 캐시 유지 + `⚠`
+  - v0.2.7: 서울 API 는 HTTPS 타임아웃·HTTP 200 이 확인되어 `http://swopenapi.seoul.go.kr` 를 쓴다. `res/xml/network_security_config.xml` 이 이 도메인 하나만 평문 HTTP 로 허용하고 나머지 도메인은 HTTPS 전용(`usesCleartextTraffic="false"` 유지)
+- 위젯 하단 경고 배지(v0.2.7) — 마지막 정상 지표(`last_fetched_at`)가 1시간 이내면 백그라운드 자동 갱신의 1회 일시적 DNS·타임아웃 실패는 숨긴다. 연속 2회 이상 실패 또는 수동 `↻` 새로고침 실패는 즉시 표시(`shouldShowWidgetError` / `MetricsRepository.visibleError`)
 
 ## 빌드
 

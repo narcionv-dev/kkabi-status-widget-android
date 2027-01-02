@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  서울 열린데이터광장 실시간 열차 위치 API 는 HTTPS(443) 타임아웃·HTTP(80) 200 이 확인되어
+  swopenapi.seoul.go.kr 도메인 하나에 한해서만 평문 HTTP 를 허용한다(v0.2.7).
+  Worker /metrics 등 나머지 모든 도메인은 HTTPS 전용(base-config cleartext false).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">swopenapi.seoul.go.kr</domain>
+    </domain-config>
+</network-security-config>

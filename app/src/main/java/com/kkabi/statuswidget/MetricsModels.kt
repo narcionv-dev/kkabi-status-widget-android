@@ -150,12 +150,19 @@ data class FetchOutcome(
     val error: FetchError? = null,
     val message: String = "",
     val httpCode: Int? = null,
+    /** 자동 재시도 후에도 실패한 일시적 DNS·타임아웃 실패인지 — 백그라운드 1회 실패 경고 숨김 판단에 쓴다(v0.2.7). */
+    val transient: Boolean = false,
 ) {
     companion object {
         fun success(payload: MetricsPayload, httpCode: Int = 200): FetchOutcome =
             FetchOutcome(ok = true, payload = payload, httpCode = httpCode, message = "ok")
 
-        fun failure(error: FetchError, message: String, httpCode: Int? = null): FetchOutcome =
-            FetchOutcome(ok = false, error = error, message = message, httpCode = httpCode)
+        fun failure(
+            error: FetchError,
+            message: String,
+            httpCode: Int? = null,
+            transient: Boolean = false,
+        ): FetchOutcome =
+            FetchOutcome(ok = false, error = error, message = message, httpCode = httpCode, transient = transient)
     }
 }

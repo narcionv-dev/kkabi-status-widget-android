@@ -407,4 +407,43 @@ class WidgetFormatTest {
         )
         assertEquals("오늘(1/1) 휴무 승연·가빈·현석·호년·형묵·도용", content.schedule)
     }
+
+    // ---- v0.2.7: 하단 일시적 DNS·타임아웃 경고 숨김 판정 -------------------------
+
+    @Test
+    fun transientDnsOrTimeoutFailureWithinOneHourOfFreshDataIsHidden() {
+        val now = 1_800_000_000_000L
+        val fresh = now - 10 * 60 * 1000L
+
+        // 백그라운드 자동 갱신 1회 일시적 DNS·타임아웃 실패 → 숨김
+        assertFalse(shouldShowWidgetError("일시적 DNS 지연 — 잠시 후 다시 시도하세요", fresh, 1, true, false, now))
+        assertFalse(shouldShowWidgetError("연결 시간 초과 — 잠시 후 다시 시도하세요", fresh, 1, true, false, now))
+
+        // 마지막 정상 데이터가 정확히 1시간 이내면 숨기고, 1시간을 넘으면 표시
+        assertEquals(60 * 60 * 1000L, TRANSIENT_ERROR_SUPPRESS_WINDOW_MS)
+        assertFalse(shouldShowWidgetError("일시적 DNS 지연", now - TRANSIENT_ERROR_SUPPRESS_WINDOW_MS, 1, true, false, now))
+        assertTrue(shouldShowWidgetError("일시적 DNS 지연", now - TRANSIENT_ERROR_SUPPRESS_WINDOW_MS - 1, 1, true, false, now))
+
+        // 마지막 정상 데이터가 없으면 오래된 데이터로 보고 즉시 표시
+        assertTrue(shouldShowWidgetError("일시적 DNS 지연", 0L, 1, true, false, now))
+    }
+
+    @Test
+    fun errorShowsImmediatelyOnSecondFailureManualRefreshOrNonTransientFailure() {
+        val now = 1_800_000_000_000L
+        val fresh = now - 60_000L
+
+        // 연속 2회 이상 실패 → 즉시 표시
+        assertTrue(shouldShowWidgetError("일시적 DNS 지연", fresh, 2, true, false, now))
+        assertTrue(shouldShowWidgetError("일시적 DNS 지연", fresh, 3, true, false, now))
+        // 수동 ↻ 새로고침 실패 → 즉시 표시
+        assertTrue(shouldShowWidgetError("일시적 DNS 지연", fresh, 1, true, true, now))
+        // DNS·타임아웃이 아닌 실패는 1회여도 즉시 표시
+        assertTrue(shouldShowWidgetError("Worker 오류(HTTP 503) — 잠시 뒤 다시 시도하세요", fresh, 1, false, false, now))
+        assertTrue(shouldShowWidgetError("네트워크 오류 — 연결을 확인하세요", fresh, 1, false, false, now))
+        assertTrue(shouldShowWidgetError("요청 실패(HTTP 400)", fresh, 1, false, false, now))
+        // 오류가 없으면 표시하지 않는다
+        assertFalse(shouldShowWidgetError(null, fresh, 0, false, false, now))
+        assertFalse(shouldShowWidgetError("  ", fresh, 1, true, false, now))
+    }
 }

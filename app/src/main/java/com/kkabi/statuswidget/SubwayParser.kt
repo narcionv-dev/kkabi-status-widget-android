@@ -6,8 +6,12 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.abs
 
-/** 서울 열린데이터광장 실시간 열차 위치 정보 API 호스트(HTTPS 고정 — usesCleartextTraffic=false 유지). */
-const val SUBWAY_API_HOST: String = "https://swopenapi.seoul.go.kr"
+/**
+ * 서울 열린데이터광장 실시간 열차 위치 정보 API 호스트(HTTP — v0.2.7).
+ * 이 도메인 하나만 `network_security_config.xml` 에서 평문 HTTP 를 허용한다(나머지는 HTTPS 전용).
+ * 서울 API 는 HTTPS 가 타임아웃되고 HTTP 가 200 을 돌려준다.
+ */
+const val SUBWAY_API_HOST: String = "http://swopenapi.seoul.go.kr"
 
 /** 한 번 조회로 받는 열차 위치 최대 행 수(`0/100/{호선명}`). */
 const val SUBWAY_MAX_ROWS: Int = 100
@@ -75,7 +79,7 @@ fun line4StationIndex(stationName: String): Int? {
 
 /**
  * 서울시 실시간 열차 위치 정보 URL.
- * `https://swopenapi.seoul.go.kr/api/subway/{KEY}/json/realtimePosition/0/100/{호선명}`
+ * `http://swopenapi.seoul.go.kr/api/subway/{KEY}/json/realtimePosition/0/100/{호선명}`
  * 호선명은 UTF-8 로 퍼센트 인코딩한다(`4호선` → `4%ED%98%B8%EC%84%A0`). 키나 호선명이 비면 null.
  * 이 URL(키 포함)은 로그·오류 메시지·캐시에 절대 남기지 않는다(요청에만 쓴다).
  */

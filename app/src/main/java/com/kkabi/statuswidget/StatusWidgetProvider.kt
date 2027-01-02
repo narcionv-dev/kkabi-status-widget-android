@@ -24,6 +24,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   네트워크 호출을 하지 않는다. 지하철 갱신 실패는 캐시를 유지한 채 `⚠` 만 붙이고 S21 지표 갱신을 막지 않는다.
  * - 하단 2단 카드: 왼쪽 실시간 뉴스 최대 5줄 · 오른쪽 `휴무 · 일정`(최대 6줄, 없으면 흐린 자리표시 문구로 항상 표시).
  * - 오류가 나도 캐시된 뉴스·일정은 절대 덮지 않고, 오류는 하단 좌측 작은 경고 배지에만 띄운다.
+ *   v0.2.7 부터 마지막 정상 데이터가 1시간 이내면 백그라운드 자동 갱신의 1회 일시적 DNS·타임아웃 실패는
+ *   이 경고를 숨기고, 연속 2회 이상 실패·수동 `↻` 실패는 즉시 표시한다.
  * - 수동 새로고침·주기 갱신은 `goAsync()` + 백그라운드 스레드로 네트워크를 처리해 ANR 없이 갱신한다.
  */
 class StatusWidgetProvider : AppWidgetProvider() {
@@ -45,7 +47,7 @@ class StatusWidgetProvider : AppWidgetProvider() {
             appWidgetManager.updateAppWidget(appWidgetId, buildWidgetViews(context))
         }
         if (isAnyConfigured(context)) {
-            fetchAndUpdateAsync(context)
+            fetchAndUpdateAsync(context, manual = false)
         }
     }
 
@@ -69,7 +71,7 @@ class StatusWidgetProvider : AppWidgetProvider() {
         // 탭 즉시 "갱신 중…" 피드백을 보여 주고 백그라운드에서 가져온다.
         // (캐시된 지표·뉴스·일정은 그대로 두고 헤더 시각만 갱신 중으로 바꾼다.)
         updateAllWidgets(appContext, refreshing = true)
-        fetchAndUpdateAsync(appContext)
+        fetchAndUpdateAsync(appContext, manual = true)
     }
 
     /**
@@ -77,7 +79,7 @@ class StatusWidgetProvider : AppWidgetProvider() {
      * 위젯을 다시 그린다. 두 요청은 서로 독립적이라 어느 하나가 실패·지연돼도 다른 하나의 갱신을 막지 않는다.
      * 어느 경로에서도 [android.content.BroadcastReceiver.PendingResult.finish] 를 반드시 호출한다.
      */
-    private fun fetchAndUpdateAsync(context: Context) {
+    private fun fetchAndUpdateAsync(context: Context, manual: Boolean = false) {
         if (!refreshInFlight.compareAndSet(false, true)) return
         val pendingResult = goAsync()
         val appContext = context.applicationContext
@@ -86,7 +88,7 @@ class StatusWidgetProvider : AppWidgetProvider() {
                 try {
                     if (MetricsRepository(appContext).isConfigured()) {
                         try {
-                            MetricsRepository(appContext).fetchBlocking()
+                            MetricsRepository(appContext).fetchBlocking(manual = manual)
                         } catch (_: Throwable) {
                             // 캐시는 유지하고 아래에서 오류/캐시 상태로 다시 그린다.
                         }
@@ -174,7 +176,8 @@ class StatusWidgetProvider : AppWidgetProvider() {
 
             val configured = repository.isConfigured()
             val payload = if (configured) repository.loadCachedPayload() else null
-            val lastError = if (configured) repository.lastError?.takeIf { it.isNotBlank() } else null
+            // 마지막 정상 데이터 1시간 이내의 백그라운드 1회 일시적 DNS·타임아웃 실패는 경고를 숨긴다(v0.2.7).
+            val lastError = if (configured) repository.visibleError(now) else null
 
             val status = if (configured) statusFor(payload, now) else OnlineStatus.OFFLINE
             views.setImageViewResource(

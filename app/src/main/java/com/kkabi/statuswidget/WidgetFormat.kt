@@ -261,6 +261,37 @@ fun buildWidgetTickerModel(
     )
 }
 
+// --------------------------------------------------------------------------- 오류 경고 표시 판정 (v0.2.7)
+
+/** 마지막 정상 지표가 이 시간 이내면 백그라운드 1회 일시적 DNS·타임아웃 실패의 경고를 숨긴다. */
+const val TRANSIENT_ERROR_SUPPRESS_WINDOW_MS: Long = 60 * 60 * 1000L
+
+/**
+ * 위젯 하단 경고 배지에 오류를 보여 줄지 판정한다(v0.2.7).
+ * - 오류가 없으면 false.
+ * - 수동 `↻` 새로고침 실패([lastFailureManual])는 즉시 표시(true).
+ * - 연속 2회 이상 실패([consecutiveFailures] >= 2)는 즉시 표시(true).
+ * - 일시적 DNS·타임아웃이 아닌 실패(HTTP·파싱·설정 오류)는 즉시 표시(true).
+ * - 백그라운드 자동 갱신의 1회 일시적 DNS·타임아웃 실패는 마지막 정상 데이터([lastFetchedAt])가
+ *   [TRANSIENT_ERROR_SUPPRESS_WINDOW_MS](1시간) 이내일 때만 숨긴다(false).
+ */
+fun shouldShowWidgetError(
+    lastError: String?,
+    lastFetchedAt: Long,
+    consecutiveFailures: Int,
+    lastFailureTransient: Boolean,
+    lastFailureManual: Boolean,
+    nowMs: Long,
+): Boolean {
+    if (lastError.isNullOrBlank()) return false
+    if (lastFailureManual) return true
+    if (consecutiveFailures >= 2) return true
+    if (!lastFailureTransient) return true
+    val age = nowMs - lastFetchedAt
+    val freshData = lastFetchedAt > 0L && age in 0..TRANSIENT_ERROR_SUPPRESS_WINDOW_MS
+    return !freshData
+}
+
 // --------------------------------------------------------------------------- 주니어 신문 · GitHub 상태
 
 /** 상태 문구 색조 — 위젯 트루 블랙 팔레트(에메랄드 · 앰버 · 보조 텍스트 · 흐린 텍스트)에 대응. */
