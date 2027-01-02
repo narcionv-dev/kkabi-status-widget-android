@@ -20,15 +20,18 @@ const val SUBWAY_MAX_ROWS: Int = 100
 const val MAX_SUBWAY_WIDGET_ARRIVALS: Int = 2
 
 /**
- * 자동 모드 시간 경계(v0.2.8, KST · 분 단위 0~1439):
+ * 자동 모드 시간 경계(v0.2.9, KST · 분 단위 0~1439):
  * - 08:30 ~ 09:59: 표시 · 출근(`창동 → 명동`)
- * - 10:00 ~ 20:29: 숨김(`View.GONE`) + 지하철 API 호출 생략
- * - 20:30 ~ 다음 날 08:29: 표시 · 퇴근(`명동 → 창동`)
+ * - 10:00 ~ 20:29: 숨김(`View.GONE`) + 지하철 API 호출 생략 (근무시간 숨김)
+ * - 20:30 ~ 21:59: 표시 · 퇴근(`명동 → 창동`)
+ * - 22:00 ~ 다음 날 08:29: 숨김(`View.GONE`) + 지하철 API 호출 생략 (야간 숨김)
  */
 const val AUTO_MORNING_START_MINUTE: Int = 8 * 60 + 30
 const val AUTO_MORNING_END_MINUTE: Int = 9 * 60 + 59
 const val AUTO_WORK_START_MINUTE: Int = 10 * 60
 const val AUTO_WORK_END_MINUTE: Int = 20 * 60 + 29
+const val AUTO_EVENING_START_MINUTE: Int = 20 * 60 + 30
+const val AUTO_EVENING_END_MINUTE: Int = 21 * 60 + 59
 private const val MINUTES_PER_DAY: Int = 24 * 60
 
 /** API 키가 비어 있을 때 위젯 스트립에 보여 주는 안내(네트워크 호출 없음). */
@@ -279,10 +282,11 @@ fun formatApproachingTrainChip(train: ApproachingTrain, includeStatus: Boolean =
 // --------------------------------------------------------------------------- 자동 출퇴근 · 설정 정규화
 
 /**
- * KST 분 단위 시각(0~1439)으로 자동 모드의 지하철 표시 상태를 정한다(v0.2.8).
+ * KST 분 단위 시각(0~1439)으로 자동 모드의 지하철 표시 상태를 정한다(v0.2.9).
  * - 08:30 ~ 09:59: 출근 표시
  * - 10:00 ~ 20:29: 근무시간 숨김
- * - 20:30 ~ 다음 날 08:29: 퇴근 표시
+ * - 20:30 ~ 21:59: 퇴근 표시
+ * - 22:00 ~ 다음 날 08:29: 야간 숨김
  */
 fun resolveAutoSubwayDisplay(minuteOfDay: Int): SubwayDisplayState {
     val minute = ((minuteOfDay % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY
@@ -291,17 +295,20 @@ fun resolveAutoSubwayDisplay(minuteOfDay: Int): SubwayDisplayState {
             SubwayDisplayState(visible = true, leg = CommuteLeg.MORNING)
         minute in AUTO_WORK_START_MINUTE..AUTO_WORK_END_MINUTE ->
             SubwayDisplayState(visible = false, hiddenReason = SubwayHiddenReason.WORK_HOURS)
-        else -> SubwayDisplayState(visible = true, leg = CommuteLeg.EVENING)
+        minute in AUTO_EVENING_START_MINUTE..AUTO_EVENING_END_MINUTE ->
+            SubwayDisplayState(visible = true, leg = CommuteLeg.EVENING)
+        else ->
+            SubwayDisplayState(visible = false, hiddenReason = SubwayHiddenReason.NIGHT_OFF_HOURS)
     }
 }
 
 /**
- * 지금 시각·모드·오늘 휴무 일정으로 지하철 스트립 표시 상태를 정한다(v0.2.8).
+ * 지금 시각·모드·오늘 휴무 일정으로 지하철 스트립 표시 상태를 정한다(v0.2.9).
  *
  * - 수동 출근/퇴근 고정 모드는 시간·휴무 조건과 무관하게 항상 표시한다.
  * - 자동 모드에서 오늘(`오늘(...)`) 휴무 명단에 [myName] 이 정확히 있으면 그날 하루 종일 숨김(휴무 우선).
  *   [myName] 이 비어 있으면 휴무 체크를 하지 않는다.
- * - 그 밖에는 KST 시간 경계(08:30~09:59 출근 · 10:00~20:29 숨김 · 20:30~08:29 퇴근)를 따른다.
+ * - 그 밖에는 KST 시간 경계(08:30~09:59 출근 · 10:00~20:29 숨김 · 20:30~21:59 퇴근 · 22:00~08:29 야간 숨김)를 따른다.
  */
 fun resolveSubwayDisplay(
     mode: CommuteMode,
@@ -359,7 +366,7 @@ private fun cleanSubwayStation(raw: String, default: String): String {
 /**
  * 위젯 지하철 한 줄 모델을 만든다.
  *
- * - 자동 모드 숨김 시간대(10:00~20:29)·오늘 휴무([isOffToday])면 [SubwayStripModel.visible] = false 모델을 돌려
+ * - 자동 모드 숨김 시간대(10:00~20:29 · 22:00~08:29)·오늘 휴무([isOffToday])면 [SubwayStripModel.visible] = false 모델을 돌려
  *   위젯에서 스트립을 `View.GONE` 으로 숨긴다(텍스트는 빈 문자열).
  * - API 키 없음 → `🚇 지하철: 설정에서 서울 API 키 입력`(네트워크 호출 없음, 흐림).
  * - 지금 시간대 구간(자동 전환)의 캐시 위치 응답에서 접근 열차 1~2편:

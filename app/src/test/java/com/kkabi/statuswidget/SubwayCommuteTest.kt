@@ -1,5 +1,6 @@
 package com.kkabi.statuswidget
 
+import java.io.File
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 자동 출퇴근 시간대 전환(v0.2.8: 08:30~09:59 출근 · 10:00~20:29 숨김 · 20:30~08:29 퇴근) ·
+ * 자동 출퇴근 시간대 전환(v0.2.9: 08:30~09:59 출근 · 10:00~20:29 숨김 · 20:30~21:59 퇴근 · 22:00~08:29 야간 숨김) ·
  * 빈 API 키 안내 · 위젯 지하철 한 줄 스트립 포맷(접근 열차 없음 · 캐시 유지 + ⚠ 포함) 단위 테스트.
  */
 class SubwayCommuteTest {
@@ -61,18 +62,22 @@ class SubwayCommuteTest {
         todaySchedule = todaySchedule,
     )
 
-    // ---- 자동 출퇴근 시간대 (v0.2.8) ---------------------------------------
+    // ---- 자동 출퇴근 시간대 (v0.2.9) ---------------------------------------
 
     @Test
-    fun autoModeBoundariesHideDuringWorkHours() {
+    fun autoModeBoundariesHideDuringWorkHoursAndAtNight() {
         val mode = CommuteMode.AUTO
-        // 04:59 · 08:29 퇴근 / 08:30 · 09:59 출근 / 10:00 · 20:29 숨김 / 20:30 · 23:59 퇴근
+        // 00:00·04:59·08:29 야간 숨김 / 08:30·09:59 출근 / 10:00·20:29 근무시간 숨김 /
+        // 20:30·21:59 퇴근 / 22:00·23:59 야간 숨김
         fun state(hour: Int, minute: Int) = resolveSubwayDisplay(mode, kst(2027, 1, 4, hour, minute))
 
-        assertEquals(CommuteLeg.EVENING, state(4, 59).leg)
-        assertTrue(state(4, 59).visible)
-        assertEquals(CommuteLeg.EVENING, state(8, 29).leg)
-        assertTrue(state(8, 29).visible)
+        assertFalse(state(0, 0).visible)
+        assertEquals(SubwayHiddenReason.NIGHT_OFF_HOURS, state(0, 0).hiddenReason)
+        assertNull(state(0, 0).leg)
+        assertFalse(state(4, 59).visible)
+        assertEquals(SubwayHiddenReason.NIGHT_OFF_HOURS, state(4, 59).hiddenReason)
+        assertFalse(state(8, 29).visible)
+        assertEquals(SubwayHiddenReason.NIGHT_OFF_HOURS, state(8, 29).hiddenReason)
 
         assertEquals(CommuteLeg.MORNING, state(8, 30).leg)
         assertTrue(state(8, 30).visible)
@@ -87,34 +92,72 @@ class SubwayCommuteTest {
 
         assertEquals(CommuteLeg.EVENING, state(20, 30).leg)
         assertTrue(state(20, 30).visible)
-        assertEquals(CommuteLeg.EVENING, state(23, 59).leg)
-        assertEquals(CommuteLeg.EVENING, state(0, 0).leg)
+        assertEquals(CommuteLeg.EVENING, state(21, 59).leg)
+        assertTrue(state(21, 59).visible)
+
+        assertFalse(state(22, 0).visible)
+        assertEquals(SubwayHiddenReason.NIGHT_OFF_HOURS, state(22, 0).hiddenReason)
+        assertNull(state(22, 0).leg)
+        assertFalse(state(23, 59).visible)
+        assertEquals(SubwayHiddenReason.NIGHT_OFF_HOURS, state(23, 59).hiddenReason)
     }
 
     @Test
     fun autoMinuteBoundariesCoverWholeDay() {
-        // 분 단위 경계 그대로 — 08:29(509) 퇴근 · 08:30(510) 출근 · 09:59(599) 출근 ·
-        // 10:00(600) 숨김 · 20:29(1229) 숨김 · 20:30(1230) 퇴근
-        assertEquals(CommuteLeg.EVENING, resolveAutoSubwayDisplay(8 * 60 + 29).leg)
+        // 분 단위 경계 그대로 — 08:29(509) 야간 숨김 · 08:30(510) 출근 · 09:59(599) 출근 ·
+        // 10:00(600) 숨김 · 20:29(1229) 숨김 · 20:30(1230) 퇴근 · 21:59(1319) 퇴근 · 22:00(1320) 야간 숨김
+        assertEquals(SubwayHiddenReason.NIGHT_OFF_HOURS, resolveAutoSubwayDisplay(8 * 60 + 29).hiddenReason)
         assertEquals(CommuteLeg.MORNING, resolveAutoSubwayDisplay(8 * 60 + 30).leg)
         assertEquals(CommuteLeg.MORNING, resolveAutoSubwayDisplay(9 * 60 + 59).leg)
         assertFalse(resolveAutoSubwayDisplay(10 * 60).visible)
         assertFalse(resolveAutoSubwayDisplay(20 * 60 + 29).visible)
         assertEquals(CommuteLeg.EVENING, resolveAutoSubwayDisplay(20 * 60 + 30).leg)
+        assertEquals(CommuteLeg.EVENING, resolveAutoSubwayDisplay(21 * 60 + 59).leg)
+        assertFalse(resolveAutoSubwayDisplay(22 * 60).visible)
+        assertEquals(SubwayHiddenReason.NIGHT_OFF_HOURS, resolveAutoSubwayDisplay(22 * 60).hiddenReason)
 
-        // 하루 중 표시 시간(출근 90분 + 퇴근 12시간 = 13시간 30분 = 810분), 숨김 10시간 30분(630분)
+        // 하루 중 표시 시간(출근 90분 + 퇴근 90분 = 180분), 근무시간 숨김 630분, 야간 숨김 630분
         val visibleMinutes = (0 until 24 * 60).count { resolveAutoSubwayDisplay(it).visible }
-        assertEquals(810, visibleMinutes)
-        val hiddenMinutes = (0 until 24 * 60).count {
+        assertEquals(180, visibleMinutes)
+        val workHiddenMinutes = (0 until 24 * 60).count {
             resolveAutoSubwayDisplay(it).hiddenReason == SubwayHiddenReason.WORK_HOURS
         }
-        assertEquals(630, hiddenMinutes)
+        assertEquals(630, workHiddenMinutes)
+        val nightHiddenMinutes = (0 until 24 * 60).count {
+            resolveAutoSubwayDisplay(it).hiddenReason == SubwayHiddenReason.NIGHT_OFF_HOURS
+        }
+        assertEquals(630, nightHiddenMinutes)
+        assertEquals(24 * 60, visibleMinutes + workHiddenMinutes + nightHiddenMinutes)
+    }
+
+    @Test
+    fun nightHoursSkipSubwayApiCallThroughShouldFetch() {
+        // 22:00~08:29 은 표시 상태가 숨김 → SubwayRepository.shouldFetch 가 false 라 API 호출을 생략한다.
+        val repository = File(System.getProperty("user.dir") ?: ".").absoluteFile.let { start ->
+            var dir: File? = start
+            while (dir != null) {
+                val candidate = File(dir, "app/src/main/java/com/kkabi/statuswidget/SubwayRepository.kt")
+                if (candidate.isFile) return@let candidate.readText()
+                dir = dir.parentFile
+            }
+            throw AssertionError("SubwayRepository.kt 를 찾지 못했습니다")
+        }
+        assertTrue(repository.contains("resolveSubwayDisplay(config.mode, nowMs, myName, todaySchedule).visible"))
+        for (minute in listOf(0, 8 * 60 + 29, 22 * 60, 23 * 60 + 59)) {
+            assertEquals(SubwayHiddenReason.NIGHT_OFF_HOURS, resolveAutoSubwayDisplay(minute).hiddenReason)
+            assertFalse(resolveAutoSubwayDisplay(minute).visible)
+        }
+        // 수동 고정(출근/퇴근)은 23:00 에도 표시 → API 호출 유지
+        assertEquals(CommuteLeg.MORNING, resolveSubwayDisplay(CommuteMode.MORNING, kst(2027, 1, 4, 23, 0)).leg)
+        assertEquals(CommuteLeg.EVENING, resolveSubwayDisplay(CommuteMode.EVENING, kst(2027, 1, 4, 23, 0)).leg)
+        assertTrue(resolveSubwayDisplay(CommuteMode.MORNING, kst(2027, 1, 4, 23, 0)).visible)
+        assertTrue(resolveSubwayDisplay(CommuteMode.EVENING, kst(2027, 1, 4, 23, 0)).visible)
     }
 
     @Test
     fun manualMorningOrEveningIgnoresClockAndDayOff() {
         val offToday = "오늘(1/4) 휴무 민균·현석 | 내일(1/5) 휴무 호년"
-        // 수동 출근 고정 — 시간(22:00·03:00·12:00)과 오늘 휴무와 무관하게 항상 출근 표시
+        // 수동 출근 고정 — 시간(22:30·23:00·03:00·12:00)과 오늘 휴무와 무관하게 항상 출근 표시
         assertEquals(
             CommuteLeg.MORNING,
             resolveSubwayDisplay(CommuteMode.MORNING, kst(2027, 1, 4, 22, 0)).leg,
@@ -172,7 +215,7 @@ class SubwayCommuteTest {
     @Test
     fun emptyApiKeyGuidanceDoesNotDependOnTimeOfDay() {
         val morning = strip(apiKeyConfigured = false, nowMs = kst(2027, 1, 4, 9, 0))
-        val evening = strip(apiKeyConfigured = false, nowMs = kst(2027, 1, 4, 22, 0))
+        val evening = strip(apiKeyConfigured = false, nowMs = kst(2027, 1, 4, 21, 0))
         assertEquals("🚇 지하철: 설정에서 서울 API 키 입력", morning.text)
         assertEquals(morning.text, evening.text)
     }
@@ -216,10 +259,20 @@ class SubwayCommuteTest {
         assertFalse(hiddenAt2029.visible)
         assertEquals(SubwayHiddenReason.WORK_HOURS, hiddenAt2029.hiddenReason)
 
-        // 20:30 퇴근 표시
+        // 20:30 ~ 21:59 퇴근 표시
         val after = strip(nowMs = kst(2027, 1, 4, 20, 30), cachedJson = positionJson)
         assertEquals("🚇 명동→창동 · 회현 도착(1전) · 서울역(2전)", after.text)
         assertTrue(after.visible)
+
+        val at2159 = strip(nowMs = kst(2027, 1, 4, 21, 59), cachedJson = positionJson)
+        assertEquals("🚇 명동→창동 · 회현 도착(1전) · 서울역(2전)", at2159.text)
+        assertTrue(at2159.visible)
+
+        // 22:00 ~ 08:29 야간 숨김 — 같은 캐시가 있어도 모델은 숨김
+        val nightAt2200 = strip(nowMs = kst(2027, 1, 4, 22, 0), cachedJson = positionJson)
+        assertFalse(nightAt2200.visible)
+        assertEquals(SubwayHiddenReason.NIGHT_OFF_HOURS, nightAt2200.hiddenReason)
+        assertEquals("", nightAt2200.text)
     }
 
     @Test

@@ -8,9 +8,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * v0.2.8 근무시간·휴무 필터 단위 테스트.
+ * v0.2.9 근무시간·야간·휴무 필터 단위 테스트.
  *
- * - 자동 모드 시간 경계: 08:29(퇴근) · 08:30(출근) · 09:59(출근) · 10:00(숨김) · 20:29(숨김) · 20:30(퇴근)
+ * - 자동 모드 시간 경계: 08:29(야간 숨김) · 08:30(출근) · 09:59(출근) · 10:00(숨김) · 20:29(숨김) ·
+ *   20:30(퇴근) · 21:59(퇴근) · 22:00(야간 숨김)
  * - `오늘(...)` 휴무 블록만 파싱(내일 블록 절대 제외) · 정확 토큰 일치(부분 문자열 오탐 방지) · 빈 이름이면 미적용
  * - 수동 출근/퇴근 고정 모드는 12:00·오늘 휴무에도 항상 표시
  */
@@ -148,8 +149,8 @@ class SubwayFilterTest {
     @Test
     fun myNameInTodayBlockHidesAllDayWithDayOffReason() {
         val offToday = "오늘(1/2) 휴무 현석·민균 | 내일(1/3) 휴무 호년"
-        // 출근 시간(08:30·09:59)·퇴근 시간(20:30)·근무시간(12:00) 모두 하루 종일 숨김
-        for (nowMs in listOf(kst(8, 30), kst(9, 59), kst(12, 0), kst(20, 29), kst(20, 30), kst(3, 0))) {
+        // 출근 시간(08:30·09:59)·퇴근 시간(20:30)·근무시간(12:00)·야간(22:00·03:00) 모두 하루 종일 숨김
+        for (nowMs in listOf(kst(8, 30), kst(9, 59), kst(12, 0), kst(20, 29), kst(20, 30), kst(22, 0), kst(3, 0))) {
             val model = strip(nowMs = nowMs, myName = "민균", todaySchedule = offToday, cachedJson = positionJson)
             assertFalse(model.visible)
             assertEquals(SubwayHiddenReason.DAY_OFF, model.hiddenReason)
@@ -164,7 +165,15 @@ class SubwayFilterTest {
     @Test
     fun hiddenReasonsUseShortKoreanLabelsForSettingsPreview() {
         assertEquals("근무시간 중 숨김 (10:00~20:29)", SubwayHiddenReason.WORK_HOURS.label)
+        assertEquals("야간 숨김 (22:00~08:29)", SubwayHiddenReason.NIGHT_OFF_HOURS.label)
         assertEquals("오늘 휴무로 숨김", SubwayHiddenReason.DAY_OFF.label)
+        // 22:00~08:29 자동 모드 미리보기 = 야간 숨김 사유
+        val night = strip(nowMs = kst(22, 0), cachedJson = positionJson)
+        assertFalse(night.visible)
+        assertEquals("야간 숨김 (22:00~08:29)", night.hiddenReason?.label)
+        val nightBeforeDawn = strip(nowMs = kst(3, 0), cachedJson = positionJson)
+        assertFalse(nightBeforeDawn.visible)
+        assertEquals("야간 숨김 (22:00~08:29)", nightBeforeDawn.hiddenReason?.label)
     }
 
     @Test
