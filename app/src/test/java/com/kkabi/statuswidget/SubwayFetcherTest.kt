@@ -275,7 +275,7 @@ class SubwayFetcherTest {
     fun networkFailureKeepsPreviousCacheAndAddsWarningThenNextSuccessClearsIt() {
         val cache = FakeCache()
         val config = SubwayConfig()
-        val morningNow = kst(8)
+        val morningNow = kst(9)
         val sleepLog = mutableListOf<Long>()
         val failingFetcher = SubwayFetcher(sleep = { sleepLog += it })
         var clock = 1_700_000_000_000L
@@ -284,7 +284,7 @@ class SubwayFetcherTest {
         val first = SubwayCoordinator(failingFetcher, now = { clock }).refresh("KEY", config, cache) { positionJson }
         assertEquals(1, first.succeededLines)
         assertEquals("🚇 창동→명동 · 노원 출발(1전) · 상계(2전)", cache.stripModel(config, "KEY", morningNow).text)
-        assertEquals("🚇 명동→창동 · 회현 도착(1전) · 서울역(2전)", cache.stripModel(config, "KEY", kst(15)).text)
+        assertEquals("🚇 명동→창동 · 회현 도착(1전) · 서울역(2전)", cache.stripModel(config, "KEY", kst(21)).text)
         val cachedAt = cache.fetchedAt
 
         // 2) 다음 갱신에서 네트워크 실패(DNS 2회) — 캐시는 그대로, 오류 라벨만 붙는다
@@ -302,7 +302,7 @@ class SubwayFetcherTest {
         val staleMorning = cache.stripModel(config, "KEY", morningNow)
         assertEquals("🚇 창동→명동 · 노원 출발(1전) · 상계(2전) · ⚠", staleMorning.text)
         assertEquals(SubwayTone.WARN, staleMorning.tone)
-        val staleEvening = cache.stripModel(config, "KEY", kst(15))
+        val staleEvening = cache.stripModel(config, "KEY", kst(21))
         assertEquals("🚇 명동→창동 · 회현 도착(1전) · 서울역(2전) · ⚠", staleEvening.text)
         assertEquals(SubwayTone.WARN, staleEvening.tone)
 
@@ -324,7 +324,7 @@ class SubwayFetcherTest {
         }
         assertEquals(0, result.succeededLines)
         assertEquals(1, result.failedLines)
-        val model = cache.stripModel(config, "KEY", kst(8))
+        val model = cache.stripModel(config, "KEY", kst(9))
         assertEquals("🚇 창동→명동 · ⚠ 연결 오류", model.text)
         assertEquals(SubwayTone.WARN, model.tone)
         assertNull(cache.json)
@@ -337,7 +337,7 @@ class SubwayFetcherTest {
         SubwayCoordinator().refresh("KEY", config, cache) { throw SocketTimeoutException("Read timed out") }
         assertEquals("시간 초과", cache.error)
         assertEquals("4호선", cache.errorLine)
-        assertEquals("🚇 창동→명동 · ⚠ 시간 초과", cache.stripModel(config, "KEY", kst(8)).text)
+        assertEquals("🚇 창동→명동 · ⚠ 시간 초과", cache.stripModel(config, "KEY", kst(9)).text)
     }
 
     @Test
@@ -345,10 +345,10 @@ class SubwayFetcherTest {
         val cache = FakeCache()
         cache.saveSuccess("2호선", positionJson, 1_700_000_000_000L)
         // 설정 호선은 4호선 — 2호선 캐시는 섞이지 않는다.
-        val model = cache.stripModel(SubwayConfig(), "KEY", kst(8))
+        val model = cache.stripModel(SubwayConfig(), "KEY", kst(9))
         assertEquals("🚇 창동→명동 · 정보 없음", model.text)
 
         cache.saveError("2호선", "연결 오류")
-        assertEquals("🚇 창동→명동 · 정보 없음", cache.stripModel(SubwayConfig(), "KEY", kst(8)).text)
+        assertEquals("🚇 창동→명동 · 정보 없음", cache.stripModel(SubwayConfig(), "KEY", kst(9)).text)
     }
 }

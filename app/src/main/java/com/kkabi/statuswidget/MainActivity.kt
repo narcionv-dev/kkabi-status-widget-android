@@ -18,7 +18,9 @@ import kotlin.math.floor
 /**
  * 최소 설정·미리보기 화면(골격).
  * - Worker 주소·읽기 토큰·원격 업데이트 토큰(RELAY_TOKEN, 선택) 입력/저장 → GET /metrics 새로고침
- * - 지하철(v0.2.6): 서울 API 키(textPassword)·모드(자동/출근/퇴근)·출퇴근 역·호선명 저장 → 실시간 열차 위치 갱신
+ * - 지하철(v0.2.6): 서울 API 키(textPassword)·모드(자동/출근/퇴근)·출퇴근 역·호선명·본인 이름(휴무 확인용, v0.2.8) 저장 → 실시간 열차 위치 갱신
+ * - v0.2.8: 자동 모드 숨김 시간대(10:00~20:29)·오늘 휴무이면 지하철을 숨기고 API 호출을 생략하며,
+ *   미리보기에 숨김 사유(`근무시간 중 숨김 (10:00~20:29)` / `오늘 휴무로 숨김`)를 짧게 보여 준다.
  * - 현재 상태(ONLINE/STALE/OFFLINE)·마지막 갱신·오류·수치 미리보기
  * 다크 테마 XML View, 순수 android.app.Activity (AndroidX·Compose 없음).
  */
@@ -36,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var subwayEveningFromInput: EditText
     private lateinit var subwayEveningToInput: EditText
     private lateinit var subwayLineNameInput: EditText
+    private lateinit var myNameInput: EditText
     private lateinit var statusBadge: TextView
     private lateinit var statusLine: TextView
     private lateinit var detailView: TextView
@@ -59,6 +62,7 @@ class MainActivity : Activity() {
         subwayEveningFromInput = findViewById(R.id.subway_evening_from)
         subwayEveningToInput = findViewById(R.id.subway_evening_to)
         subwayLineNameInput = findViewById(R.id.subway_line_name)
+        myNameInput = findViewById(R.id.my_name)
         statusBadge = findViewById(R.id.status_badge)
         statusLine = findViewById(R.id.status_line)
         detailView = findViewById(R.id.detail_view)
@@ -68,7 +72,7 @@ class MainActivity : Activity() {
         urlInput.setText(repository.baseUrl)
         tokenInput.setText(repository.readToken)
         updateTokenInput.setText(repository.updateToken)
-        renderSubwayFields(subwayRepository.config, subwayRepository.apiKey)
+        renderSubwayFields(subwayRepository.config, subwayRepository.apiKey, subwayRepository.myName)
 
         saveButton.setOnClickListener { onSaveClicked() }
         refreshButton.setOnClickListener { onRefreshClicked() }
@@ -171,21 +175,22 @@ class MainActivity : Activity() {
             statusLine.text = getString(R.string.invalid_url)
             return
         }
-        subwayRepository.saveConfig(subwayApiKeyInput.text.toString(), subwayConfig)
+        subwayRepository.saveConfig(subwayApiKeyInput.text.toString(), subwayConfig, myNameInput.text.toString())
         urlInput.setText(normalized)
-        renderSubwayFields(subwayRepository.config, subwayRepository.apiKey)
+        renderSubwayFields(subwayRepository.config, subwayRepository.apiKey, subwayRepository.myName)
         StatusWidgetProvider.updateAllWidgets(this)
         refresh()
     }
 
-    /** 저장된 지하철 설정·키를 입력칸에 채운다(정규화된 값 반영용). */
-    private fun renderSubwayFields(config: SubwayConfig, apiKey: String) {
+    /** 저장된 지하철 설정·키·본인 이름을 입력칸에 채운다(정규화된 값 반영용). */
+    private fun renderSubwayFields(config: SubwayConfig, apiKey: String, myName: String) {
         subwayApiKeyInput.setText(apiKey)
         subwayMorningFromInput.setText(config.morningFrom)
         subwayMorningToInput.setText(config.morningTo)
         subwayEveningFromInput.setText(config.eveningFrom)
         subwayEveningToInput.setText(config.eveningTo)
         subwayLineNameInput.setText(config.lineName)
+        myNameInput.setText(myName)
         subwayModeGroup.check(
             when (config.mode) {
                 CommuteMode.AUTO -> R.id.subway_mode_auto
@@ -220,9 +225,14 @@ class MainActivity : Activity() {
                 } else {
                     null
                 }
-                try {
-                    SubwayRepository(appContext).fetchBlocking()
-                } catch (_: Throwable) {
+                val nowMs = System.currentTimeMillis()
+                val todaySchedule = pickTodaySchedule(repository.loadCachedPayload(), currentSlot(nowMs))
+                // v0.2.8: 자동 모드 숨김 시간대(10:00~20:29)·오늘 휴무이면 지하철 API 호출을 생략한다.
+                if (SubwayRepository(appContext).shouldFetch(nowMs, todaySchedule)) {
+                    try {
+                        SubwayRepository(appContext).fetchBlocking()
+                    } catch (_: Throwable) {
+                    }
                 }
                 try {
                     StatusWidgetProvider.updateAllWidgets(appContext)
@@ -255,7 +265,14 @@ class MainActivity : Activity() {
     private fun render(payload: MetricsPayload?, errorOverride: String? = null) {
         val now = System.currentTimeMillis()
         val lastError = errorOverride ?: repository.lastError
-        val subwayLine = subwayRepository.loadStripModel(now).text
+        val todaySchedule = pickTodaySchedule(payload, currentSlot(now))
+        val subwayModel = subwayRepository.loadStripModel(now, false, todaySchedule)
+        // v0.2.8: 숨김 시간대·오늘 휴무이면 위젯에서는 지하철이 GONE — 미리보기에는 숨김 사유만 짧게 보여 준다.
+        val subwayLine = if (subwayModel.visible) {
+            subwayModel.text
+        } else {
+            "🚇 지하철: " + subwayModel.hiddenReason?.label.orEmpty()
+        }
         if (payload == null) {
             statusBadge.text = "S21 —"
             detailView.text = getString(R.string.empty_detail) + "\n\n" + subwayLine

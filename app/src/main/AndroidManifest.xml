@@ -6,7 +6,7 @@
 
     <!--
         설정 화면(MainActivity) + 4×2 다크 카드 홈 화면 위젯(StatusWidgetProvider).
-        추가 권한 없이 INTERNET 하나만 쓴다.
+        추가 권한 없이 INTERNET 하나만 쓴다(v0.2.8 WidgetRefreshActivity 포함).
         평문 HTTP 는 network_security_config 의 swopenapi.seoul.go.kr 도메인 하나에만 허용한다(v0.2.7).
         Android 7+ 에서는 networkSecurityConfig 가 우선 적용되고, 그 밖의 도메인은 HTTPS 전용이다.
     -->
@@ -37,6 +37,22 @@
             android:label="@string/update_dialog_title"
             android:noHistory="true"
             android:theme="@style/UpdateConfirmDialogTheme" />
+
+        <!--
+            위젯 ↻ 새로고침 전용 투명 Activity (v0.2.8) — 백그라운드 브로드캐스트 대신 잠깐 포그라운드 상태로
+            DNS·네트워크를 사용한다(One UI 백그라운드 DNS 제한으로 UnknownHostException 이 나던 문제 수정).
+            위젯 PendingIntent 만 열 수 있고(exported=false), 최근 앱·백스택에 남지 않으며 별도 taskAffinity 로
+            뒤에 설정 화면이 드러나지 않는다.
+        -->
+        <activity
+            android:name=".WidgetRefreshActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/widget_refresh_cd"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:taskAffinity="com.kkabi.statuswidget.refresh"
+            android:theme="@style/WidgetRefreshTheme" />
 
         <receiver
             android:name=".StatusWidgetProvider"

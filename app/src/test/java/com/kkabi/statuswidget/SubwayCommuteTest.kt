@@ -3,12 +3,13 @@ package com.kkabi.statuswidget
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 자동 출퇴근 시간대 전환(05:00~13:59 출근 · 14:00~04:59 퇴근) · 빈 API 키 안내 ·
- * 위젯 지하철 한 줄 스트립 포맷(접근 열차 없음 · 캐시 유지 + ⚠ 포함) 단위 테스트.
+ * 자동 출퇴근 시간대 전환(v0.2.8: 08:30~09:59 출근 · 10:00~20:29 숨김 · 20:30~08:29 퇴근) ·
+ * 빈 API 키 안내 · 위젯 지하철 한 줄 스트립 포맷(접근 열차 없음 · 캐시 유지 + ⚠ 포함) 단위 테스트.
  */
 class SubwayCommuteTest {
 
@@ -47,6 +48,8 @@ class SubwayCommuteTest {
         refreshing: Boolean = false,
         cachedJson: String? = null,
         lastError: String? = null,
+        myName: String = "",
+        todaySchedule: String? = null,
     ): SubwayStripModel = buildSubwayStripModel(
         apiKeyConfigured = apiKeyConfigured,
         config = config,
@@ -54,33 +57,98 @@ class SubwayCommuteTest {
         refreshing = refreshing,
         cachedJson = cachedJson,
         lastError = lastError,
+        myName = myName,
+        todaySchedule = todaySchedule,
     )
 
-    // ---- 자동 출퇴근 시간대 ------------------------------------------------
+    // ---- 자동 출퇴근 시간대 (v0.2.8) ---------------------------------------
 
     @Test
-    fun autoModeSwitchesAt0500And1400Kst() {
+    fun autoModeBoundariesHideDuringWorkHours() {
         val mode = CommuteMode.AUTO
-        assertEquals(CommuteLeg.MORNING, resolveCommuteLegForEpoch(mode, kst(2027, 1, 4, 5, 0)))
-        assertEquals(CommuteLeg.MORNING, resolveCommuteLegForEpoch(mode, kst(2027, 1, 4, 8, 30)))
-        assertEquals(CommuteLeg.MORNING, resolveCommuteLegForEpoch(mode, kst(2027, 1, 4, 13, 59)))
-        assertEquals(CommuteLeg.EVENING, resolveCommuteLegForEpoch(mode, kst(2027, 1, 4, 14, 0)))
-        assertEquals(CommuteLeg.EVENING, resolveCommuteLegForEpoch(mode, kst(2027, 1, 4, 23, 59)))
-        assertEquals(CommuteLeg.EVENING, resolveCommuteLegForEpoch(mode, kst(2027, 1, 4, 0, 0)))
-        assertEquals(CommuteLeg.EVENING, resolveCommuteLegForEpoch(mode, kst(2027, 1, 4, 4, 59)))
+        // 04:59 · 08:29 퇴근 / 08:30 · 09:59 출근 / 10:00 · 20:29 숨김 / 20:30 · 23:59 퇴근
+        fun state(hour: Int, minute: Int) = resolveSubwayDisplay(mode, kst(2027, 1, 4, hour, minute))
 
-        for (hour in 5..13) assertEquals(CommuteLeg.MORNING, resolveCommuteLeg(CommuteMode.AUTO, hour))
-        for (hour in listOf(0, 1, 2, 3, 4, 14, 15, 20, 23)) {
-            assertEquals(CommuteLeg.EVENING, resolveCommuteLeg(CommuteMode.AUTO, hour))
-        }
+        assertEquals(CommuteLeg.EVENING, state(4, 59).leg)
+        assertTrue(state(4, 59).visible)
+        assertEquals(CommuteLeg.EVENING, state(8, 29).leg)
+        assertTrue(state(8, 29).visible)
+
+        assertEquals(CommuteLeg.MORNING, state(8, 30).leg)
+        assertTrue(state(8, 30).visible)
+        assertEquals(CommuteLeg.MORNING, state(9, 59).leg)
+        assertTrue(state(9, 59).visible)
+
+        assertFalse(state(10, 0).visible)
+        assertEquals(SubwayHiddenReason.WORK_HOURS, state(10, 0).hiddenReason)
+        assertNull(state(10, 0).leg)
+        assertFalse(state(20, 29).visible)
+        assertEquals(SubwayHiddenReason.WORK_HOURS, state(20, 29).hiddenReason)
+
+        assertEquals(CommuteLeg.EVENING, state(20, 30).leg)
+        assertTrue(state(20, 30).visible)
+        assertEquals(CommuteLeg.EVENING, state(23, 59).leg)
+        assertEquals(CommuteLeg.EVENING, state(0, 0).leg)
     }
 
     @Test
-    fun manualMorningOrEveningIgnoresClock() {
-        assertEquals(CommuteLeg.MORNING, resolveCommuteLegForEpoch(CommuteMode.MORNING, kst(2027, 1, 4, 22, 0)))
-        assertEquals(CommuteLeg.MORNING, resolveCommuteLegForEpoch(CommuteMode.MORNING, kst(2027, 1, 4, 3, 0)))
-        assertEquals(CommuteLeg.EVENING, resolveCommuteLegForEpoch(CommuteMode.EVENING, kst(2027, 1, 4, 8, 0)))
-        assertEquals(CommuteLeg.EVENING, resolveCommuteLegForEpoch(CommuteMode.EVENING, kst(2027, 1, 4, 12, 59)))
+    fun autoMinuteBoundariesCoverWholeDay() {
+        // 분 단위 경계 그대로 — 08:29(509) 퇴근 · 08:30(510) 출근 · 09:59(599) 출근 ·
+        // 10:00(600) 숨김 · 20:29(1229) 숨김 · 20:30(1230) 퇴근
+        assertEquals(CommuteLeg.EVENING, resolveAutoSubwayDisplay(8 * 60 + 29).leg)
+        assertEquals(CommuteLeg.MORNING, resolveAutoSubwayDisplay(8 * 60 + 30).leg)
+        assertEquals(CommuteLeg.MORNING, resolveAutoSubwayDisplay(9 * 60 + 59).leg)
+        assertFalse(resolveAutoSubwayDisplay(10 * 60).visible)
+        assertFalse(resolveAutoSubwayDisplay(20 * 60 + 29).visible)
+        assertEquals(CommuteLeg.EVENING, resolveAutoSubwayDisplay(20 * 60 + 30).leg)
+
+        // 하루 중 표시 시간(출근 90분 + 퇴근 12시간 = 13시간 30분 = 810분), 숨김 10시간 30분(630분)
+        val visibleMinutes = (0 until 24 * 60).count { resolveAutoSubwayDisplay(it).visible }
+        assertEquals(810, visibleMinutes)
+        val hiddenMinutes = (0 until 24 * 60).count {
+            resolveAutoSubwayDisplay(it).hiddenReason == SubwayHiddenReason.WORK_HOURS
+        }
+        assertEquals(630, hiddenMinutes)
+    }
+
+    @Test
+    fun manualMorningOrEveningIgnoresClockAndDayOff() {
+        val offToday = "오늘(1/4) 휴무 민균·현석 | 내일(1/5) 휴무 호년"
+        // 수동 출근 고정 — 시간(22:00·03:00·12:00)과 오늘 휴무와 무관하게 항상 출근 표시
+        assertEquals(
+            CommuteLeg.MORNING,
+            resolveSubwayDisplay(CommuteMode.MORNING, kst(2027, 1, 4, 22, 0)).leg,
+        )
+        assertEquals(
+            CommuteLeg.MORNING,
+            resolveSubwayDisplay(CommuteMode.MORNING, kst(2027, 1, 4, 3, 0)).leg,
+        )
+        val manualMorningAtNoon = resolveSubwayDisplay(
+            CommuteMode.MORNING,
+            kst(2027, 1, 4, 12, 0),
+            myName = "민균",
+            todaySchedule = offToday,
+        )
+        assertTrue(manualMorningAtNoon.visible)
+        assertEquals(CommuteLeg.MORNING, manualMorningAtNoon.leg)
+
+        // 수동 퇴근 고정 — 08:00·12:59·오늘 휴무에도 항상 퇴근 표시
+        assertEquals(
+            CommuteLeg.EVENING,
+            resolveSubwayDisplay(CommuteMode.EVENING, kst(2027, 1, 4, 8, 0)).leg,
+        )
+        assertEquals(
+            CommuteLeg.EVENING,
+            resolveSubwayDisplay(CommuteMode.EVENING, kst(2027, 1, 4, 12, 59)).leg,
+        )
+        val manualEveningAtNoon = resolveSubwayDisplay(
+            CommuteMode.EVENING,
+            kst(2027, 1, 4, 12, 0),
+            myName = "민균",
+            todaySchedule = offToday,
+        )
+        assertTrue(manualEveningAtNoon.visible)
+        assertEquals(CommuteLeg.EVENING, manualEveningAtNoon.leg)
         assertEquals(3, CommuteMode.entries.size) // 자동·출근·퇴근 3종
     }
 
@@ -90,20 +158,21 @@ class SubwayCommuteTest {
     fun emptyApiKeyShowsGuidanceAndIgnoresCachedPositionEvenIfPresent() {
         val model = strip(
             apiKeyConfigured = false,
-            nowMs = kst(2027, 1, 4, 8, 0),
+            nowMs = kst(2027, 1, 4, 9, 0),
             cachedJson = positionJson,
             lastError = "연결 오류",
         )
         assertEquals("🚇 지하철: 설정에서 서울 API 키 입력", model.text)
         assertEquals(SubwayTone.MUTED, model.tone)
         assertFalse(model.hasKey)
+        assertTrue(model.visible)
         assertEquals(SUBWAY_EMPTY_KEY_TEXT, model.text)
     }
 
     @Test
     fun emptyApiKeyGuidanceDoesNotDependOnTimeOfDay() {
-        val morning = strip(apiKeyConfigured = false, nowMs = kst(2027, 1, 4, 8, 0))
-        val evening = strip(apiKeyConfigured = false, nowMs = kst(2027, 1, 4, 19, 0))
+        val morning = strip(apiKeyConfigured = false, nowMs = kst(2027, 1, 4, 9, 0))
+        val evening = strip(apiKeyConfigured = false, nowMs = kst(2027, 1, 4, 22, 0))
         assertEquals("🚇 지하철: 설정에서 서울 API 키 입력", morning.text)
         assertEquals(morning.text, evening.text)
     }
@@ -112,10 +181,11 @@ class SubwayCommuteTest {
 
     @Test
     fun morningStripShowsNearestDownboundTrainsToChangdong() {
-        val model = strip(nowMs = kst(2027, 1, 4, 8, 0), cachedJson = positionJson)
+        val model = strip(nowMs = kst(2027, 1, 4, 9, 0), cachedJson = positionJson)
         assertEquals("🚇 창동→명동 · 노원 출발(1전) · 상계(2전)", model.text)
         assertEquals(SubwayTone.NORMAL, model.tone)
         assertTrue(model.hasKey)
+        assertTrue(model.visible)
         // 창동 종착(창동행)과 상행 열차는 끼지 않는다.
         assertFalse(model.text.contains("창동 진입"))
         assertFalse(model.text.contains("회현"))
@@ -123,7 +193,7 @@ class SubwayCommuteTest {
 
     @Test
     fun eveningStripShowsNearestUpboundTrainsToMyeongdong() {
-        val model = strip(nowMs = kst(2027, 1, 4, 15, 0), cachedJson = positionJson)
+        val model = strip(nowMs = kst(2027, 1, 4, 21, 0), cachedJson = positionJson)
         assertEquals("🚇 명동→창동 · 회현 도착(1전) · 서울역(2전)", model.text)
         assertEquals(SubwayTone.NORMAL, model.tone)
         // 사당(9전) 열차는 세 번째라 잘린다(창동까지 가는 열차라 필터는 통과).
@@ -131,12 +201,25 @@ class SubwayCommuteTest {
     }
 
     @Test
-    fun sameCacheAutoSwitchesLegAt1400Kst() {
-        val before = strip(nowMs = kst(2027, 1, 4, 13, 59), cachedJson = positionJson)
+    fun sameCacheAutoSwitchesLegAtBoundariesAndHidesAt1000() {
+        val before = strip(nowMs = kst(2027, 1, 4, 9, 59), cachedJson = positionJson)
         assertEquals("🚇 창동→명동 · 노원 출발(1전) · 상계(2전)", before.text)
+        assertTrue(before.visible)
 
-        val after = strip(nowMs = kst(2027, 1, 4, 14, 0), cachedJson = positionJson)
+        // 10:00 ~ 20:29 숨김 — 같은 캐시가 있어도 모델은 숨김
+        val hiddenAt1000 = strip(nowMs = kst(2027, 1, 4, 10, 0), cachedJson = positionJson)
+        assertFalse(hiddenAt1000.visible)
+        assertEquals(SubwayHiddenReason.WORK_HOURS, hiddenAt1000.hiddenReason)
+        assertEquals("", hiddenAt1000.text)
+
+        val hiddenAt2029 = strip(nowMs = kst(2027, 1, 4, 20, 29), cachedJson = positionJson)
+        assertFalse(hiddenAt2029.visible)
+        assertEquals(SubwayHiddenReason.WORK_HOURS, hiddenAt2029.hiddenReason)
+
+        // 20:30 퇴근 표시
+        val after = strip(nowMs = kst(2027, 1, 4, 20, 30), cachedJson = positionJson)
         assertEquals("🚇 명동→창동 · 회현 도착(1전) · 서울역(2전)", after.text)
+        assertTrue(after.visible)
     }
 
     @Test
@@ -147,13 +230,15 @@ class SubwayCommuteTest {
             cachedJson = positionJson,
         )
         assertEquals("🚇 창동→명동 · 노원 출발(1전) · 상계(2전)", morningFixed.text)
+        assertTrue(morningFixed.visible)
 
         val eveningFixed = strip(
             config = SubwayConfig(mode = CommuteMode.EVENING),
-            nowMs = kst(2027, 1, 4, 8, 0),
+            nowMs = kst(2027, 1, 4, 9, 0),
             cachedJson = positionJson,
         )
         assertEquals("🚇 명동→창동 · 회현 도착(1전) · 서울역(2전)", eveningFixed.text)
+        assertTrue(eveningFixed.visible)
     }
 
     @Test
@@ -161,7 +246,7 @@ class SubwayCommuteTest {
         // 목적지를 사당까지로 바꾸면 사당까지 가는 열차(사당행·오이도행)만 남는다.
         val toSadang = strip(
             config = SubwayConfig(morningFrom = "창동", morningTo = "사당"),
-            nowMs = kst(2027, 1, 4, 8, 0),
+            nowMs = kst(2027, 1, 4, 9, 0),
             cachedJson = positionJson,
         )
         assertEquals("🚇 창동→사당 · 노원 출발(1전) · 상계(2전)", toSadang.text)
@@ -169,7 +254,7 @@ class SubwayCommuteTest {
         // 호선명을 바꾸면 4호선 행이 걸러져 접근 열차 없음.
         val otherLine = strip(
             config = SubwayConfig(lineName = "2호선"),
-            nowMs = kst(2027, 1, 4, 8, 0),
+            nowMs = kst(2027, 1, 4, 9, 0),
             cachedJson = positionJson,
         )
         assertEquals("🚇 창동→명동 · 접근 열차 없음", otherLine.text)
@@ -178,24 +263,24 @@ class SubwayCommuteTest {
 
     @Test
     fun noApproachingTrainsShowsNamedEmptyMessage() {
-        val emptyList = strip(nowMs = kst(2027, 1, 4, 8, 0), cachedJson = emptyListJson)
+        val emptyList = strip(nowMs = kst(2027, 1, 4, 9, 0), cachedJson = emptyListJson)
         assertEquals("🚇 창동→명동 · 접근 열차 없음", emptyList.text)
         assertEquals(SubwayTone.MUTED, emptyList.tone)
         assertTrue(emptyList.hasKey)
 
         // 출근 시간대인데 상행(퇴근 방면) 열차만 있는 경우
-        val wrongDirection = strip(nowMs = kst(2027, 1, 4, 8, 0), cachedJson = upboundOnlyJson)
+        val wrongDirection = strip(nowMs = kst(2027, 1, 4, 9, 0), cachedJson = upboundOnlyJson)
         assertEquals("🚇 창동→명동 · 접근 열차 없음", wrongDirection.text)
         assertEquals(SubwayTone.MUTED, wrongDirection.tone)
     }
 
     @Test
     fun firstLoadWithoutCacheShowsWaitingText() {
-        val refreshing = strip(nowMs = kst(2027, 1, 4, 8, 0), refreshing = true)
+        val refreshing = strip(nowMs = kst(2027, 1, 4, 9, 0), refreshing = true)
         assertEquals("🚇 창동→명동 · 불러오는 중…", refreshing.text)
         assertEquals(SubwayTone.MUTED, refreshing.tone)
 
-        val idle = strip(nowMs = kst(2027, 1, 4, 8, 0), refreshing = false)
+        val idle = strip(nowMs = kst(2027, 1, 4, 9, 0), refreshing = false)
         assertEquals("🚇 창동→명동 · 정보 없음", idle.text)
     }
 
@@ -204,7 +289,7 @@ class SubwayCommuteTest {
     @Test
     fun failureWithCacheKeepsCachedTrainsAndAppendsWarning() {
         val model = strip(
-            nowMs = kst(2027, 1, 4, 8, 0),
+            nowMs = kst(2027, 1, 4, 9, 0),
             cachedJson = positionJson,
             lastError = "연결 오류",
         )
@@ -212,7 +297,7 @@ class SubwayCommuteTest {
         assertEquals(SubwayTone.WARN, model.tone)
 
         val evening = strip(
-            nowMs = kst(2027, 1, 4, 15, 0),
+            nowMs = kst(2027, 1, 4, 21, 0),
             cachedJson = positionJson,
             lastError = "시간 초과",
         )
@@ -222,12 +307,12 @@ class SubwayCommuteTest {
 
     @Test
     fun failureWithEmptyCacheShowsShortErrorLabel() {
-        val model = strip(nowMs = kst(2027, 1, 4, 8, 0), lastError = "API 키 확인")
+        val model = strip(nowMs = kst(2027, 1, 4, 9, 0), lastError = "API 키 확인")
         assertEquals("🚇 창동→명동 · ⚠ API 키 확인", model.text)
         assertEquals(SubwayTone.WARN, model.tone)
         assertTrue(model.hasKey)
 
-        val timeout = strip(nowMs = kst(2027, 1, 4, 19, 0), lastError = "시간 초과")
+        val timeout = strip(nowMs = kst(2027, 1, 4, 21, 0), lastError = "시간 초과")
         assertEquals("🚇 명동→창동 · ⚠ 시간 초과", timeout.text)
         assertEquals(SubwayTone.WARN, timeout.tone)
     }
@@ -235,7 +320,7 @@ class SubwayCommuteTest {
     @Test
     fun failureWithCachedEmptyResultKeepsEmptyMessageAndWarning() {
         val model = strip(
-            nowMs = kst(2027, 1, 4, 8, 0),
+            nowMs = kst(2027, 1, 4, 9, 0),
             cachedJson = emptyListJson,
             lastError = "연결 오류",
         )
@@ -246,7 +331,7 @@ class SubwayCommuteTest {
     @Test
     fun failureLabelTakesPrecedenceOverWaitingWhenNoCache() {
         val model = strip(
-            nowMs = kst(2027, 1, 4, 8, 0),
+            nowMs = kst(2027, 1, 4, 9, 0),
             refreshing = true,
             lastError = "응답 오류",
         )
