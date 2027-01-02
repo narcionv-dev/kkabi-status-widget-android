@@ -13,13 +13,15 @@ internal class HttpStatusException(val code: Int) : Exception("HTTP $code")
 /**
  * `/metrics` 요청 실행과 재시도 정책.
  *
- * - 1차 요청이 [UnknownHostException]·[SocketTimeoutException] 이면 [retryDelayMs] 만큼 기다렸다가 정확히 1회 재시도한다.
+ * - 1차 요청이 [UnknownHostException]·[SocketTimeoutException] 이면 [retryDelaysMs] 간격(기본 1.5초 · 3초)으로
+ *   최대 2회 재시도한다(총 3회, v0.2.7).
  * - 401·403·404·5xx 등 HTTP 응답 코드([HttpStatusException])나 다른 IOException 은 재시도하지 않는다.
- * - 2회 모두 실패하면 원인별 한글 안내를 돌려준다. 토큰·주소 원문은 로그·메시지에 남기지 않는다.
+ * - 모두 실패하면 원인별 한글 안내를 돌려준다. 토큰·주소 원문은 로그·메시지에 남기지 않는다.
+ * - 최종 실패가 DNS·타임아웃이면 [FetchOutcome.transient] 가 true 다 — 백그라운드 1회 실패 경고를 잠시 숨기는 판단에 쓴다.
  * - 안드로이드 의존성이 없어 JVM 단위 테스트에서 그대로 검증한다([MetricsRepository.fetchBlocking] 이 사용).
  */
 internal class MetricsFetcher(
-    private val retryDelayMs: Long = DEFAULT_RETRY_DELAY_MS,
+    private val retryDelaysMs: List<Long> = DEFAULT_RETRY_DELAYS_MS,
     private val sleep: (Long) -> Unit = { Thread.sleep(it) },
 ) {
 
@@ -42,15 +44,17 @@ internal class MetricsFetcher(
             } catch (e: HttpStatusException) {
                 return FetchExecution(FetchOutcome.failure(errorForHttp(e.code), messageForHttp(e.code), e.code))
             } catch (e: SocketTimeoutException) {
-                if (attempt >= MAX_ATTEMPTS) {
-                    return FetchExecution(FetchOutcome.failure(FetchError.TIMEOUT, MSG_TIMEOUT))
+                if (!waitBeforeRetry(attempt)) {
+                    return FetchExecution(
+                        FetchOutcome.failure(FetchError.TIMEOUT, MSG_TIMEOUT, transient = true),
+                    )
                 }
-                sleep(retryDelayMs)
             } catch (e: UnknownHostException) {
-                if (attempt >= MAX_ATTEMPTS) {
-                    return FetchExecution(FetchOutcome.failure(FetchError.NETWORK, MSG_DNS))
+                if (!waitBeforeRetry(attempt)) {
+                    return FetchExecution(
+                        FetchOutcome.failure(FetchError.NETWORK, MSG_DNS, transient = true),
+                    )
                 }
-                sleep(retryDelayMs)
             } catch (e: IOException) {
                 return FetchExecution(FetchOutcome.failure(FetchError.NETWORK, MSG_NETWORK))
             } catch (e: Exception) {
@@ -59,15 +63,26 @@ internal class MetricsFetcher(
         }
     }
 
+    /** [attempt] 회차 실패 뒤 다음 재시도 전 대기 — 남은 재시도가 없으면 false. */
+    private fun waitBeforeRetry(attempt: Int): Boolean {
+        val delay = retryDelaysMs.getOrNull(attempt - 1) ?: return false
+        sleep(delay)
+        return true
+    }
+
     companion object {
-        const val MAX_ATTEMPTS = 2
+        /** 재시도 간격 2회 — 1.5초 뒤 1차, 3초 뒤 2차(총 3회 시도). */
+        val DEFAULT_RETRY_DELAYS_MS: List<Long> = listOf(1_500L, 3_000L)
+        const val MAX_ATTEMPTS = 3
+
+        /** 첫 재시도 간격(1.5초) — 하위 호환 상수. */
         const val DEFAULT_RETRY_DELAY_MS = 1_500L
         const val HTTP_OK = 200
 
-        /** 2회 모두 DNS 실패했을 때의 안내. */
+        /** DNS·타임아웃 재시도까지 모두 실패했을 때의 안내. */
         const val MSG_DNS = "일시적 DNS 지연 — 잠시 후 다시 시도하세요"
 
-        /** 2회 모두 연결 시간 초과했을 때의 안내. */
+        /** DNS·타임아웃 재시도까지 모두 실패했을 때의 안내. */
         const val MSG_TIMEOUT = "연결 시간 초과 — 잠시 후 다시 시도하세요"
 
         const val MSG_NETWORK = "네트워크 오류 — 연결을 확인하세요"

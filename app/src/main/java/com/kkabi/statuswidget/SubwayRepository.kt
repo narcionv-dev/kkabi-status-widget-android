@@ -14,7 +14,8 @@ import java.net.URL
  *            오류 키: `subway_last_error` · `subway_last_error_line`
  * - 서울 API 키는 요청 URL 경로에만 넣고 로그·오류 메시지에 절대 남기지 않는다(캐시에는 응답 본문만 저장).
  * - 키가 비어 있으면 네트워크 호출 없이 안내 문구만 표시한다.
- * - HTTPS(`https://swopenapi.seoul.go.kr`)만 쓴다 — `usesCleartextTraffic="false"` 유지.
+ * - `http://swopenapi.seoul.go.kr` 만 평문 HTTP 를 쓴다(v0.2.7) — `network_security_config.xml` 에서 이 도메인만 허용하고
+ *   그 밖의 도메인은 HTTPS 전용(`usesCleartextTraffic="false"` 유지)이다.
  * - DNS 실패·연결 시간 초과는 [SubwayFetcher] 가 1.5초 뒤 정확히 1회 재시도한다.
  */
 class SubwayRepository(context: Context) {

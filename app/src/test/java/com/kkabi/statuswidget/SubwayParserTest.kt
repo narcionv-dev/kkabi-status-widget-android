@@ -330,16 +330,17 @@ class SubwayParserTest {
     }
 
     @Test
-    fun buildsHttpsUrlWithPercentEncodedLineName() {
+    fun buildsHttpUrlWithPercentEncodedLineName() {
         assertEquals(
-            "https://swopenapi.seoul.go.kr/api/subway/KEY123/json/realtimePosition/0/100/4%ED%98%B8%EC%84%A0",
+            "http://swopenapi.seoul.go.kr/api/subway/KEY123/json/realtimePosition/0/100/4%ED%98%B8%EC%84%A0",
             buildSubwayUrl("KEY123", "4호선"),
         )
         assertEquals(
-            "https://swopenapi.seoul.go.kr/api/subway/KEY123/json/realtimePosition/0/100/4%ED%98%B8%EC%84%A0",
+            "http://swopenapi.seoul.go.kr/api/subway/KEY123/json/realtimePosition/0/100/4%ED%98%B8%EC%84%A0",
             buildSubwayUrl("  KEY123  ", " 4호선 "),
         )
-        assertTrue(buildSubwayUrl("KEY123", "4호선")!!.startsWith("https://"))
+        // 서울 API 는 HTTPS 타임아웃·HTTP 200 이라 이 도메인만 HTTP 를 쓴다(v0.2.7).
+        assertTrue(buildSubwayUrl("KEY123", "4호선")!!.startsWith("http://swopenapi.seoul.go.kr/"))
         assertNull(buildSubwayUrl("", "4호선"))
         assertNull(buildSubwayUrl("KEY123", "  "))
         assertEquals(100, SUBWAY_MAX_ROWS)

@@ -7,11 +7,14 @@
     <!--
         설정 화면(MainActivity) + 4×2 다크 카드 홈 화면 위젯(StatusWidgetProvider).
         추가 권한 없이 INTERNET 하나만 쓴다.
+        평문 HTTP 는 network_security_config 의 swopenapi.seoul.go.kr 도메인 하나에만 허용한다(v0.2.7).
+        Android 7+ 에서는 networkSecurityConfig 가 우선 적용되고, 그 밖의 도메인은 HTTPS 전용이다.
     -->
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
