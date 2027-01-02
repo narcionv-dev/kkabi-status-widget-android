@@ -1,14 +1,33 @@
 <resources>
     <string name="app_name">S21 상태 위젯</string>
     <string name="screen_title">S21 상태 위젯</string>
-    <string name="screen_subtitle">Worker의 GET /metrics를 읽어 홈 화면 위젯에 표시합니다. 주소와 토큰은 이 휴대폰에만 저장됩니다.</string>
-
+    <string name="screen_subtitle">Worker의 GET /metrics를 읽어 홈 화면 위젯에 표시합니다. 주소·토큰·서울 지하철 API 키는 이 휴대폰에만 저장됩니다.</string>
     <string name="label_worker_url">Worker 주소</string>
     <string name="hint_worker_url">https://kkabi-remote-web-relay.xxx.workers.dev</string>
     <string name="label_read_token">읽기 토큰 (METRICS_READ_TOKEN)</string>
     <string name="hint_read_token">Bearer 토큰 값 — 비밀번호처럼 가려집니다</string>
     <string name="label_update_token">원격 업데이트 토큰 (RELAY_TOKEN, 선택)</string>
     <string name="hint_update_token">RELAY_TOKEN 값 — 위젯 ↑ 업데이트용, 비워 두면 사용 안 함</string>
+
+    <!-- 지하철 도착 한 줄 스트립 설정(v0.2.6) -->
+    <string name="label_subway">지하철 실시간 위치 (서울 열린데이터광장 · 선택)</string>
+    <string name="label_subway_api_key">서울 API 키 — 실시간 열차 위치 (data.seoul.go.kr)</string>
+    <string name="hint_subway_api_key">API 키 — 비워 두면 위젯에 안내 문구만 표시</string>
+    <string name="label_subway_mode">모드</string>
+    <string name="subway_mode_auto">자동</string>
+    <string name="subway_mode_morning">출근</string>
+    <string name="subway_mode_evening">퇴근</string>
+    <string name="subway_mode_hint">자동: 05:00~13:59 출근(창동→명동) · 14:00~04:59 퇴근(명동→창동)</string>
+    <string name="label_subway_morning">출근</string>
+    <string name="label_subway_evening">퇴근</string>
+    <string name="hint_subway_morning_from">출발역 (창동)</string>
+    <string name="hint_subway_morning_to">방면역 (명동)</string>
+    <string name="hint_subway_evening_from">출발역 (명동)</string>
+    <string name="hint_subway_evening_to">방면역 (창동)</string>
+    <string name="subway_arrow">→</string>
+    <string name="label_subway_line">호선명 (실시간 열차 위치 API 조회 · 기본 4호선)</string>
+    <string name="hint_subway_line">4호선</string>
+    <string name="subway_invalid_line">호선명을 입력하세요 (예: 4호선)</string>
 
     <string name="btn_save_refresh">저장 및 새로고침</string>
     <string name="btn_refresh">지금 새로고침</string>

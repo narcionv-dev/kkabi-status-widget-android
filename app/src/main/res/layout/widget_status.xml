@@ -346,7 +346,7 @@
         android:id="@+id/widget_status_strip"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
+        android:layout_marginTop="3dp"
         android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -379,11 +379,26 @@
             android:textSize="11sp" />
     </LinearLayout>
 
+    <!-- 지하철 한 줄 스트립(v0.2.6): 🚇 창동→명동 · 노원 출발(1전) · 상계(2전).
+         서울 열린데이터광장 realtimePosition(실시간 열차 위치) 기준, API 키가 비어 있으면 설정 안내,
+         갱신 실패 시 캐시를 유지한 채 ⚠ 를 붙인다. -->
+    <TextView
+        android:id="@+id/widget_subway"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/widget_text_secondary"
+        android:textSize="12sp" />
+
     <!-- 하단: 2단 벤토 행 — 왼쪽 뉴스(1.25) : 오른쪽 휴무·일정(0.95), 8dp 간격 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="4dp"
         android:layout_weight="1"
         android:baselineAligned="false"
         android:orientation="horizontal">
