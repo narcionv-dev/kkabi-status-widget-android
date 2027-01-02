@@ -9,7 +9,10 @@ package com.kkabi.statuswidget
  * - API 키는 `MODE_PRIVATE` SharedPreferences 에만 저장하고 로그·오류·URL 출력에 남기지 않는다.
  */
 
-/** 지하철 표시 모드 — 자동(05:00~13:59 출근 · 14:00~04:59 퇴근) · 출근 고정 · 퇴근 고정. */
+/**
+ * 지하철 표시 모드 — 자동(08:30~09:59 출근 · 10:00~20:29 숨김 · 20:30~08:29 퇴근) · 출근 고정 · 퇴근 고정.
+ * 출근/퇴근 고정은 시간·휴무 조건과 무관하게 항상 표시·갱신한다(테스트·임시 확인용, v0.2.8).
+ */
 enum class CommuteMode(val key: String, val label: String) {
     AUTO("auto", "자동"),
     MORNING("morning", "출근"),
@@ -146,11 +149,28 @@ data class SubwayFetchOutcome(
 /** 위젯 지하철 스트립 색조 — 트루 블랙 팔레트(보조 텍스트 · 흐림 · 앰버 경고). */
 enum class SubwayTone { NORMAL, MUTED, WARN }
 
+/** 자동 모드에서 지하철 스트립을 숨기는 사유(v0.2.8) — 설정 화면 미리보기 문구로 그대로 쓴다. */
+enum class SubwayHiddenReason(val label: String) {
+    WORK_HOURS("근무시간 중 숨김 (10:00~20:29)"),
+    DAY_OFF("오늘 휴무로 숨김"),
+}
+
+/** 지금 지하철 스트립 표시 상태 — 보이면 [leg], 숨기면 [hiddenReason]. */
+data class SubwayDisplayState(
+    val visible: Boolean,
+    val leg: CommuteLeg? = null,
+    val hiddenReason: SubwayHiddenReason? = null,
+)
+
 /** 위젯 지하철 한 줄 모델 — `text` 를 그대로 TextView 에 넣는다. */
 data class SubwayStripModel(
     val text: String,
     val tone: SubwayTone = SubwayTone.MUTED,
     val hasKey: Boolean = false,
+    /** false 이면 위젯에서 지하철 스트립을 `View.GONE` 으로 숨긴다(v0.2.8). */
+    val visible: Boolean = true,
+    /** 숨긴 사유 — 설정 화면 미리보기 문구에 쓴다. */
+    val hiddenReason: SubwayHiddenReason? = null,
 )
 
 /**

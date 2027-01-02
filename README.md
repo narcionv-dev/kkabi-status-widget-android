@@ -44,12 +44,14 @@ S21(Termux) 상태와 시간대별 뉴스·일정 문구를 보여 준다. 순�
 - `MainActivity.kt` — 다크 테마 설정·미리보기 화면(스크롤)
 - `UpdateConfirmActivity.kt` · `WidgetUpdateClient.kt` (v0.2.5) — 위젯 헤더 `↑` 버튼으로 `POST /widget/update-apply` 고정 명령 요청(확인창 후 1회, 선택 입력 `RELAY_TOKEN` 필요 · 60초 쿨다운)
 - `SubwayModels.kt` · `SubwayParser.kt` · `SubwayFetcher.kt` · `SubwayRepository.kt` (v0.2.6) — 서울 열린데이터광장 `realtimePosition`(실시간 열차 위치)로 출퇴근 지하철 한 줄 스트립
-  - 출근 `창동→명동` = `updnLine == "1"`(하행), 퇴근 `명동→창동` = `updnLine == "0"`(상행). 자동 전환 `05:00~13:59` 출근 · `14:00~04:59` 퇴근(KST)
+  - 출근 `창동→명동` = `updnLine == "1"`(하행), 퇴근 `명동→창동` = `updnLine == "0"`(상행). 자동 전환(v0.2.8): `08:30~09:59` 출근 · `10:00~20:29` 숨김 · `20:30~08:29` 퇴근(KST)
+  - v0.2.8 근무시간·휴무 필터: 자동 모드는 `10:00~20:29` 지하철 스트립 `View.GONE` + 지하철 API 호출 생략. `/metrics` ticker 의 `/dinner/` 휴무 일정에서 `오늘(...)` 블록만 파싱해 설정의 `본인 이름(휴무 확인용, 기본 "")` 과 정확 토큰 일치하면 하루 종일 숨김(`내일(...)` 블록은 절대 포함 안 함 · 부분 문자열 오탐 방지). 수동 `출근`/`퇴근` 고정 모드는 시간·휴무와 무관하게 항상 표시·갱신. 설정 미리보기에 숨김 사유(`근무시간 중 숨김 (10:00~20:29)` / `오늘 휴무로 숨김`) 표시
   - 4호선 실제 정거장 순서로 승차역까지 `N전` 계산 + `trainSttus`(`0` 진입 · `1` 도착 · `2` 출발 · `3` 전역출발), 종착역 `statnTnm` 이 목적지까지 닿지 않는 열차는 제외
   - 위젯 한 줄 예: `🚇 창동→명동 · 노원 출발(1전) · 상계(2전)` · 키가 비면 `🚇 지하철: 설정에서 서울 API 키 입력`(네트워크 호출 없음)
   - API 키는 설정 화면 `textPassword` 입력 → `MODE_PRIVATE` SharedPreferences, DNS/타임아웃 1회 재시도, 실패 시 캐시 유지 + `⚠`
   - v0.2.7: 서울 API 는 HTTPS 타임아웃·HTTP 200 이 확인되어 `http://swopenapi.seoul.go.kr` 를 쓴다. `res/xml/network_security_config.xml` 이 이 도메인 하나만 평문 HTTP 로 허용하고 나머지 도메인은 HTTPS 전용(`usesCleartextTraffic="false"` 유지)
 - 위젯 하단 경고 배지(v0.2.7) — 마지막 정상 지표(`last_fetched_at`)가 1시간 이내면 백그라운드 자동 갱신의 1회 일시적 DNS·타임아웃 실패는 숨긴다. 연속 2회 이상 실패 또는 수동 `↻` 새로고침 실패는 즉시 표시(`shouldShowWidgetError` / `MetricsRepository.visibleError`)
+- 위젯 `↻` 새로고침(v0.2.8) — 백그라운드 BroadcastReceiver(`goAsync`) 대신 투명 `WidgetRefreshActivity`(`exported=false` · `noHistory=true` · `excludeFromRecents=true` · 별도 `taskAffinity` · `Theme.Translucent.NoTitleBar`, 8초 안에 `finish()`)를 잠깐 띄워 포그라운드 상태에서 `WidgetRefreshRunner.refreshBlocking(manual = true)` 를 실행한다. Samsung One UI 백그라운드 DNS·네트워크 제한으로 `↻` 탭 시 `UnknownHostException` 이 나던 문제 수정. 권한은 `INTERNET` 하나만 유지
 
 ## 빌드
 

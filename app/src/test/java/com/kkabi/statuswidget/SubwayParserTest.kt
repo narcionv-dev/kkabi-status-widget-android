@@ -116,7 +116,7 @@ class SubwayParserTest {
             buildSubwayStripModel(
                 apiKeyConfigured = true,
                 config = SubwayConfig(),
-                nowMs = kstMs(hour = 8),
+                nowMs = kstMs(hour = 9),
                 cachedJson = responseJson(positions),
             ).text,
         )

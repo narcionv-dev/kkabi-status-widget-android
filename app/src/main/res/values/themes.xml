@@ -26,4 +26,16 @@
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
     </style>
+    <!--
+        위젯 ↻ 새로고침 전용 투명 Activity(v0.2.8) — 화면 전환·깜빡임·어둡게 덮기를 없애고
+        홈 화면 위에 보이지 않게 머문 채로 포그라운드 네트워크 요청만 하고 바로 닫힌다.
+    -->
+    <style name="WidgetRefreshTheme" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

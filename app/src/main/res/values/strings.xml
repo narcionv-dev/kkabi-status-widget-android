@@ -17,7 +17,7 @@
     <string name="subway_mode_auto">자동</string>
     <string name="subway_mode_morning">출근</string>
     <string name="subway_mode_evening">퇴근</string>
-    <string name="subway_mode_hint">자동: 05:00~13:59 출근(창동→명동) · 14:00~04:59 퇴근(명동→창동)</string>
+    <string name="subway_mode_hint">자동: 08:30~09:59 출근(창동→명동) · 10:00~20:29 숨김 · 20:30~08:29 퇴근(명동→창동)</string>
     <string name="label_subway_morning">출근</string>
     <string name="label_subway_evening">퇴근</string>
     <string name="hint_subway_morning_from">출발역 (창동)</string>
@@ -28,6 +28,8 @@
     <string name="label_subway_line">호선명 (실시간 열차 위치 API 조회 · 기본 4호선)</string>
     <string name="hint_subway_line">4호선</string>
     <string name="subway_invalid_line">호선명을 입력하세요 (예: 4호선)</string>
+    <string name="label_my_name">본인 이름 (휴무 확인용 · 선택)</string>
+    <string name="hint_my_name">오늘 휴무 명단에 이 이름이 있으면 지하철 숨김 — 비워 두면 휴무 체크 안 함</string>
 
     <string name="btn_save_refresh">저장 및 새로고침</string>
     <string name="btn_refresh">지금 새로고침</string>
