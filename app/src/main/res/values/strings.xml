@@ -17,7 +17,7 @@
     <string name="subway_mode_auto">자동</string>
     <string name="subway_mode_morning">출근</string>
     <string name="subway_mode_evening">퇴근</string>
-    <string name="subway_mode_hint">자동: 08:30~09:59 출근(창동→명동) · 10:00~20:29 숨김 · 20:30~08:29 퇴근(명동→창동)</string>
+    <string name="subway_mode_hint">자동: 08:30~09:59 출근(창동→명동) · 10:00~20:29 숨김 · 20:30~21:59 퇴근(명동→창동) · 22:00~08:29 숨김</string>
     <string name="label_subway_morning">출근</string>
     <string name="label_subway_evening">퇴근</string>
     <string name="hint_subway_morning_from">출발역 (창동)</string>

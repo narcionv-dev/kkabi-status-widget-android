@@ -19,8 +19,8 @@ import kotlin.math.floor
  * 최소 설정·미리보기 화면(골격).
  * - Worker 주소·읽기 토큰·원격 업데이트 토큰(RELAY_TOKEN, 선택) 입력/저장 → GET /metrics 새로고침
  * - 지하철(v0.2.6): 서울 API 키(textPassword)·모드(자동/출근/퇴근)·출퇴근 역·호선명·본인 이름(휴무 확인용, v0.2.8) 저장 → 실시간 열차 위치 갱신
- * - v0.2.8: 자동 모드 숨김 시간대(10:00~20:29)·오늘 휴무이면 지하철을 숨기고 API 호출을 생략하며,
- *   미리보기에 숨김 사유(`근무시간 중 숨김 (10:00~20:29)` / `오늘 휴무로 숨김`)를 짧게 보여 준다.
+ * - v0.2.9: 자동 모드 숨김 시간대(10:00~20:29 · 22:00~08:29)·오늘 휴무이면 지하철을 숨기고 API 호출을 생략하며,
+ *   미리보기에 숨김 사유(`근무시간 중 숨김 (10:00~20:29)` / `야간 숨김 (22:00~08:29)` / `오늘 휴무로 숨김`)를 짧게 보여 준다.
  * - 현재 상태(ONLINE/STALE/OFFLINE)·마지막 갱신·오류·수치 미리보기
  * 다크 테마 XML View, 순수 android.app.Activity (AndroidX·Compose 없음).
  */
@@ -227,7 +227,7 @@ class MainActivity : Activity() {
                 }
                 val nowMs = System.currentTimeMillis()
                 val todaySchedule = pickTodaySchedule(repository.loadCachedPayload(), currentSlot(nowMs))
-                // v0.2.8: 자동 모드 숨김 시간대(10:00~20:29)·오늘 휴무이면 지하철 API 호출을 생략한다.
+                // v0.2.9: 자동 모드 숨김 시간대(10:00~20:29 · 22:00~08:29)·오늘 휴무이면 지하철 API 호출을 생략한다.
                 if (SubwayRepository(appContext).shouldFetch(nowMs, todaySchedule)) {
                     try {
                         SubwayRepository(appContext).fetchBlocking()
@@ -267,7 +267,7 @@ class MainActivity : Activity() {
         val lastError = errorOverride ?: repository.lastError
         val todaySchedule = pickTodaySchedule(payload, currentSlot(now))
         val subwayModel = subwayRepository.loadStripModel(now, false, todaySchedule)
-        // v0.2.8: 숨김 시간대·오늘 휴무이면 위젯에서는 지하철이 GONE — 미리보기에는 숨김 사유만 짧게 보여 준다.
+        // v0.2.9: 숨김 시간대·오늘 휴무이면 위젯에서는 지하철이 GONE — 미리보기에는 숨김 사유만 짧게 보여 준다.
         val subwayLine = if (subwayModel.visible) {
             subwayModel.text
         } else {

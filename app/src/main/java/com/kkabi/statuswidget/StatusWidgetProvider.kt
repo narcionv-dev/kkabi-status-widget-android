@@ -20,7 +20,7 @@ import android.widget.RemoteViews
  *   선택 필드라 값이 null 이면 각각(둘 다 없으면 행 전체) GONE 으로 숨긴다.
  * - 지하철 한 줄 스트립(v0.2.6): 지금 시간대 출퇴근 구간(자동 전환)으로
  *   접근 중인 열차 1~2편(서울 열린데이터광장 realtimePosition).
- *   v0.2.8: 자동 모드는 08:30~09:59 출근 · 10:00~20:29 숨김(`View.GONE` + API 호출 생략) · 20:30~08:29 퇴근, `오늘(...)` 휴무
+ *   v0.2.9: 자동 모드는 08:30~09:59 출근 · 10:00~20:29 숨김(`View.GONE` + API 호출 생략) · 20:30~21:59 퇴근 · 22:00~08:29 숨김(`View.GONE` + API 호출 생략), `오늘(...)` 휴무
  *   명단에 본인 이름이 있으면 하루 종일 숨김. 수동 출근/퇴근 고정은 시간·휴무와 무관하게 항상 표시·갱신.
  *   API 키가 비어 있으면 설정 안내만 표시하고 네트워크 호출을 하지 않는다. 지하철 갱신 실패는 캐시를 유지한 채 `⚠` 만 붙이고
  *   S21 지표 갱신을 막지 않는다.
@@ -225,7 +225,7 @@ class StatusWidgetProvider : AppWidgetProvider() {
             }
 
             // ---- 지하철 한 줄 스트립(v0.2.6): 출퇴근 접근 열차 1~2편(위치+상태+N전) ----------
-            // v0.2.8: 자동 모드 근무시간(10:00~20:29)·오늘 휴무이면 View.GONE, 수동 고정은 항상 표시.
+            // v0.2.9: 자동 모드 숨김 시간대(10:00~20:29 · 22:00~08:29)·오늘 휴무이면 View.GONE, 수동 고정은 항상 표시.
             // API 키가 없으면 네트워크 호출 없이 안내 문구, 실패 시 캐시 유지 + ⚠.
             val todaySchedule = pickTodaySchedule(payload, slot)
             val subwayModel = SubwayRepository(appContext).loadStripModel(now, refreshing, todaySchedule)

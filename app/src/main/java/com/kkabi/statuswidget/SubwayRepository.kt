@@ -12,7 +12,7 @@ import java.net.URL
  *            `subway_morning_from/to` · `subway_evening_from/to` · `subway_my_name`
  *   캐시 키: `subway_last_json` · `subway_last_line` · `subway_last_fetched_at`
  *            오류 키: `subway_last_error` · `subway_last_error_line`
- * - v0.2.8: 자동 모드 숨김 시간대(10:00~20:29)나 오늘(`오늘(...)`) 휴무(본인 이름 `subway_my_name` 정확 일치)이면
+ * - v0.2.9: 자동 모드 숨김 시간대(10:00~20:29 · 22:00~08:29)나 오늘(`오늘(...)`) 휴무(본인 이름 `subway_my_name` 정확 일치)이면
  *   [shouldFetch] 가 false 라 지하철 API 호출을 생략한다. 수동 출근/퇴근 고정은 항상 표시·갱신.
  * - 서울 API 키는 요청 URL 경로에만 넣고 로그·오류 메시지에 절대 남기지 않는다(캐시에는 응답 본문만 저장).
  * - 키가 비어 있으면 네트워크 호출 없이 안내 문구만 표시한다.
@@ -103,8 +103,8 @@ class SubwayRepository(context: Context) {
     }
 
     /**
-     * 지금 지하철 API 를 호출할지(v0.2.8).
-     * API 키가 비었거나, 자동 모드 숨김 시간대(10:00~20:29)·오늘(`오늘(...)`) 휴무이면 false — 호출을 생략해
+     * 지금 지하철 API 를 호출할지(v0.2.9).
+     * API 키가 비었거나, 자동 모드 숨김 시간대(10:00~20:29 · 22:00~08:29)·오늘(`오늘(...)`) 휴무이면 false — 호출을 생략해
      * 배터리·데이터를 아낀다. 수동 출근/퇴근 고정 모드는 시간·휴무와 무관하게 항상 true.
      */
     fun shouldFetch(nowMs: Long = System.currentTimeMillis(), todaySchedule: String? = null): Boolean {
