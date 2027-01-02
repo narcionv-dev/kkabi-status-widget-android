@@ -8,6 +8,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.widget.Button
 import android.widget.EditText
+import android.widget.RadioGroup
 import android.widget.TextView
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -17,15 +18,24 @@ import kotlin.math.floor
 /**
  * 최소 설정·미리보기 화면(골격).
  * - Worker 주소·읽기 토큰·원격 업데이트 토큰(RELAY_TOKEN, 선택) 입력/저장 → GET /metrics 새로고침
+ * - 지하철(v0.2.6): 서울 API 키(textPassword)·모드(자동/출근/퇴근)·출퇴근 역·호선명 저장 → 실시간 열차 위치 갱신
  * - 현재 상태(ONLINE/STALE/OFFLINE)·마지막 갱신·오류·수치 미리보기
  * 다크 테마 XML View, 순수 android.app.Activity (AndroidX·Compose 없음).
  */
 class MainActivity : Activity() {
 
     private lateinit var repository: MetricsRepository
+    private lateinit var subwayRepository: SubwayRepository
     private lateinit var urlInput: EditText
     private lateinit var tokenInput: EditText
     private lateinit var updateTokenInput: EditText
+    private lateinit var subwayApiKeyInput: EditText
+    private lateinit var subwayModeGroup: RadioGroup
+    private lateinit var subwayMorningFromInput: EditText
+    private lateinit var subwayMorningToInput: EditText
+    private lateinit var subwayEveningFromInput: EditText
+    private lateinit var subwayEveningToInput: EditText
+    private lateinit var subwayLineNameInput: EditText
     private lateinit var statusBadge: TextView
     private lateinit var statusLine: TextView
     private lateinit var detailView: TextView
@@ -38,9 +48,17 @@ class MainActivity : Activity() {
         applyEdgeToEdgeInsets()
 
         repository = MetricsRepository(this)
+        subwayRepository = SubwayRepository(this)
         urlInput = findViewById(R.id.worker_url)
         tokenInput = findViewById(R.id.read_token)
         updateTokenInput = findViewById(R.id.update_token)
+        subwayApiKeyInput = findViewById(R.id.subway_api_key)
+        subwayModeGroup = findViewById(R.id.subway_mode_group)
+        subwayMorningFromInput = findViewById(R.id.subway_morning_from)
+        subwayMorningToInput = findViewById(R.id.subway_morning_to)
+        subwayEveningFromInput = findViewById(R.id.subway_evening_from)
+        subwayEveningToInput = findViewById(R.id.subway_evening_to)
+        subwayLineNameInput = findViewById(R.id.subway_line_name)
         statusBadge = findViewById(R.id.status_badge)
         statusLine = findViewById(R.id.status_line)
         detailView = findViewById(R.id.detail_view)
@@ -50,6 +68,7 @@ class MainActivity : Activity() {
         urlInput.setText(repository.baseUrl)
         tokenInput.setText(repository.readToken)
         updateTokenInput.setText(repository.updateToken)
+        renderSubwayFields(subwayRepository.config, subwayRepository.apiKey)
 
         saveButton.setOnClickListener { onSaveClicked() }
         refreshButton.setOnClickListener { onRefreshClicked() }
@@ -126,6 +145,23 @@ class MainActivity : Activity() {
     }
 
     private fun onSaveClicked() {
+        val mode = when (subwayModeGroup.checkedRadioButtonId) {
+            R.id.subway_mode_morning -> CommuteMode.MORNING
+            R.id.subway_mode_evening -> CommuteMode.EVENING
+            else -> CommuteMode.AUTO
+        }
+        val subwayConfig = normalizeSubwayConfig(
+            mode = mode,
+            rawLineName = subwayLineNameInput.text.toString(),
+            rawMorningFrom = subwayMorningFromInput.text.toString(),
+            rawMorningTo = subwayMorningToInput.text.toString(),
+            rawEveningFrom = subwayEveningFromInput.text.toString(),
+            rawEveningTo = subwayEveningToInput.text.toString(),
+        )
+        if (subwayConfig == null) {
+            statusLine.text = getString(R.string.subway_invalid_line)
+            return
+        }
         val normalized = repository.saveConfig(
             urlInput.text.toString(),
             tokenInput.text.toString(),
@@ -135,9 +171,28 @@ class MainActivity : Activity() {
             statusLine.text = getString(R.string.invalid_url)
             return
         }
+        subwayRepository.saveConfig(subwayApiKeyInput.text.toString(), subwayConfig)
         urlInput.setText(normalized)
+        renderSubwayFields(subwayRepository.config, subwayRepository.apiKey)
         StatusWidgetProvider.updateAllWidgets(this)
         refresh()
+    }
+
+    /** 저장된 지하철 설정·키를 입력칸에 채운다(정규화된 값 반영용). */
+    private fun renderSubwayFields(config: SubwayConfig, apiKey: String) {
+        subwayApiKeyInput.setText(apiKey)
+        subwayMorningFromInput.setText(config.morningFrom)
+        subwayMorningToInput.setText(config.morningTo)
+        subwayEveningFromInput.setText(config.eveningFrom)
+        subwayEveningToInput.setText(config.eveningTo)
+        subwayLineNameInput.setText(config.lineName)
+        subwayModeGroup.check(
+            when (config.mode) {
+                CommuteMode.AUTO -> R.id.subway_mode_auto
+                CommuteMode.MORNING -> R.id.subway_mode_morning
+                CommuteMode.EVENING -> R.id.subway_mode_evening
+            },
+        )
     }
 
     private fun onRefreshClicked() {
@@ -151,18 +206,44 @@ class MainActivity : Activity() {
     private fun refresh() {
         setBusy(true)
         statusLine.text = getString(R.string.loading)
-        repository.refreshAsync { outcome ->
-            // 앱에서 새로고침한 결과를 홈 화면 위젯에도 바로 반영한다.
-            StatusWidgetProvider.updateAllWidgets(applicationContext)
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                setBusy(false)
-                if (outcome.ok && outcome.payload != null) {
-                    render(outcome.payload)
+        val appContext = applicationContext
+        val metricsConfigured = repository.isConfigured()
+        try {
+            // S21 지표와 지하철은 서로 독립적으로 갱신한다 — 지하철 실패가 지표 갱신을 막지 않는다.
+            Thread({
+                val outcome: FetchOutcome? = if (metricsConfigured) {
+                    try {
+                        repository.fetchBlocking()
+                    } catch (_: Throwable) {
+                        FetchOutcome.failure(FetchError.NETWORK, MetricsFetcher.MSG_NETWORK)
+                    }
                 } else {
-                    render(repository.loadCachedPayload(), errorOverride = outcome.message)
+                    null
                 }
-            }
+                try {
+                    SubwayRepository(appContext).fetchBlocking()
+                } catch (_: Throwable) {
+                }
+                try {
+                    StatusWidgetProvider.updateAllWidgets(appContext)
+                } catch (_: Throwable) {
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    setBusy(false)
+                    when {
+                        outcome == null -> {
+                            statusLine.text = getString(R.string.not_configured)
+                            render(repository.loadCachedPayload())
+                        }
+                        outcome.ok && outcome.payload != null -> render(outcome.payload)
+                        else -> render(repository.loadCachedPayload(), errorOverride = outcome.message)
+                    }
+                }
+            }, REFRESH_THREAD_NAME).start()
+        } catch (_: Throwable) {
+            setBusy(false)
+            statusLine.text = getString(R.string.not_configured)
         }
     }
 
@@ -174,9 +255,10 @@ class MainActivity : Activity() {
     private fun render(payload: MetricsPayload?, errorOverride: String? = null) {
         val now = System.currentTimeMillis()
         val lastError = errorOverride ?: repository.lastError
+        val subwayLine = subwayRepository.loadStripModel(now).text
         if (payload == null) {
             statusBadge.text = "S21 —"
-            detailView.text = getString(R.string.empty_detail)
+            detailView.text = getString(R.string.empty_detail) + "\n\n" + subwayLine
             statusLine.text = lastError ?: "마지막 성공 갱신: —"
             return
         }
@@ -187,7 +269,7 @@ class MainActivity : Activity() {
             append("  ·  지표 시각: ").append(payload.updatedAt.ifBlank { "—" })
             if (!lastError.isNullOrBlank()) append("\n최근 오류: ").append(lastError)
         }
-        detailView.text = buildDetail(payload, now)
+        detailView.text = buildDetail(payload, now) + "\n\n" + subwayLine
     }
 
     private fun buildDetail(payload: MetricsPayload, now: Long): String {
@@ -271,5 +353,7 @@ class MainActivity : Activity() {
 
         private val TIME_FORMAT: DateTimeFormatter =
             DateTimeFormatter.ofPattern("MM-dd HH:mm:ss").withZone(KST)
+
+        private const val REFRESH_THREAD_NAME = "settings-refresh"
     }
 }

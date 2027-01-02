@@ -19,6 +19,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - 중단 벤토 칩: 메모리(RSS) · 디스크 여유 · 큐 · AI 키, 배터리는 값이 있을 때만 표시.
  * - 상태 요약 라인(v0.2.3): 주니어 신문 발행 상태(news_status) · GitHub 열린 PR/CI(gh_status).
  *   선택 필드라 값이 null 이면 각각(둘 다 없으면 행 전체) GONE 으로 숨긴다.
+ * - 지하철 한 줄 스트립(v0.2.6): 지금 시간대 출퇴근 구간(자동 05:00~13:59 출근 · 14:00~04:59 퇴근)으로
+ *   접근 중인 열차 1~2편(서울 열린데이터광장 realtimePosition). API 키가 비어 있으면 설정 안내만 표시하고
+ *   네트워크 호출을 하지 않는다. 지하철 갱신 실패는 캐시를 유지한 채 `⚠` 만 붙이고 S21 지표 갱신을 막지 않는다.
  * - 하단 2단 카드: 왼쪽 실시간 뉴스 최대 5줄 · 오른쪽 `휴무 · 일정`(최대 6줄, 없으면 흐린 자리표시 문구로 항상 표시).
  * - 오류가 나도 캐시된 뉴스·일정은 절대 덮지 않고, 오류는 하단 좌측 작은 경고 배지에만 띄운다.
  * - 수동 새로고침·주기 갱신은 `goAsync()` + 백그라운드 스레드로 네트워크를 처리해 ANR 없이 갱신한다.
@@ -41,7 +44,7 @@ class StatusWidgetProvider : AppWidgetProvider() {
         for (appWidgetId in appWidgetIds) {
             appWidgetManager.updateAppWidget(appWidgetId, buildWidgetViews(context))
         }
-        if (MetricsRepository(context).isConfigured()) {
+        if (isAnyConfigured(context)) {
             fetchAndUpdateAsync(context)
         }
     }
@@ -58,8 +61,7 @@ class StatusWidgetProvider : AppWidgetProvider() {
 
     private fun handleManualRefresh(context: Context) {
         val appContext = context.applicationContext
-        val repository = MetricsRepository(appContext)
-        if (!repository.isConfigured()) {
+        if (!isAnyConfigured(appContext)) {
             // 설정 전이면 네트워크 호출 없이 안내 문구만 최신 상태로 갱신한다.
             updateAllWidgets(appContext)
             return
@@ -71,7 +73,8 @@ class StatusWidgetProvider : AppWidgetProvider() {
     }
 
     /**
-     * `goAsync()` 로 리시버 수명을 연장한 뒤 백그라운드 스레드에서 `/metrics` 를 가져와 위젯을 다시 그린다.
+     * `goAsync()` 로 리시버 수명을 연장한 뒤 백그라운드 스레드에서 `/metrics` 와 지하철 실시간 위치를 가져와
+     * 위젯을 다시 그린다. 두 요청은 서로 독립적이라 어느 하나가 실패·지연돼도 다른 하나의 갱신을 막지 않는다.
      * 어느 경로에서도 [android.content.BroadcastReceiver.PendingResult.finish] 를 반드시 호출한다.
      */
     private fun fetchAndUpdateAsync(context: Context) {
@@ -81,15 +84,28 @@ class StatusWidgetProvider : AppWidgetProvider() {
         try {
             Thread({
                 try {
-                    try {
-                        MetricsRepository(appContext).fetchBlocking()
-                    } catch (_: Throwable) {
-                        // 캐시는 유지하고 아래에서 오류/캐시 상태로 다시 그린다.
+                    if (MetricsRepository(appContext).isConfigured()) {
+                        try {
+                            MetricsRepository(appContext).fetchBlocking()
+                        } catch (_: Throwable) {
+                            // 캐시는 유지하고 아래에서 오류/캐시 상태로 다시 그린다.
+                        }
+                        try {
+                            updateAllWidgets(appContext)
+                        } catch (_: Throwable) {
+                            // 런처/위젯 호스트 예외로 리시버가 죽지 않게 한다.
+                        }
                     }
-                    try {
-                        updateAllWidgets(appContext)
-                    } catch (_: Throwable) {
-                        // 런처/위젯 호스트 예외로 리시버가 죽지 않게 한다.
+                    if (SubwayRepository(appContext).isConfigured()) {
+                        try {
+                            SubwayRepository(appContext).fetchBlocking()
+                        } catch (_: Throwable) {
+                            // 지하철 실패는 기존 캐시를 유지한 채 ⚠ 표시만 한다 — S21 지표와 무관.
+                        }
+                        try {
+                            updateAllWidgets(appContext)
+                        } catch (_: Throwable) {
+                        }
                     }
                 } finally {
                     refreshInFlight.set(false)
@@ -126,6 +142,10 @@ class StatusWidgetProvider : AppWidgetProvider() {
             R.id.widget_news_4,
             R.id.widget_news_5,
         )
+
+        /** S21 지표나 지하철(서울 API 키) 중 하나라도 설정돼 있는지. */
+        private fun isAnyConfigured(context: Context): Boolean =
+            MetricsRepository(context).isConfigured() || SubwayRepository(context).isConfigured()
 
         /** 홈 화면의 모든 [StatusWidgetProvider] 위젯을 같은 내용으로 갱신한다. */
         fun updateAllWidgets(context: Context, refreshing: Boolean = false) {
@@ -222,6 +242,21 @@ class StatusWidgetProvider : AppWidgetProvider() {
                     views.setViewVisibility(R.id.widget_gh_status, View.GONE)
                 }
             }
+
+            // ---- 지하철 한 줄 스트립(v0.2.6): 출퇴근 접근 열차 1~2편(위치+상태+N전) ----------
+            // API 키가 없으면 네트워크 호출 없이 안내 문구, 실패 시 캐시 유지 + ⚠.
+            val subwayModel = SubwayRepository(appContext).loadStripModel(now, refreshing)
+            views.setTextViewText(R.id.widget_subway, subwayModel.text)
+            views.setTextColor(
+                R.id.widget_subway,
+                appContext.getColor(
+                    when (subwayModel.tone) {
+                        SubwayTone.NORMAL -> R.color.widget_text_secondary
+                        SubwayTone.MUTED -> R.color.widget_text_muted
+                        SubwayTone.WARN -> R.color.widget_warn
+                    },
+                ),
+            )
 
             // ---- 하단 뉴스 · 휴무일정 티커 카드 --------------------------------
             val ticker = buildWidgetTickerModel(
